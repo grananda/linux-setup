@@ -1,0 +1,30 @@
+# This repository is public. Nothing that identifies or unlocks a machine
+# belongs in it: secrets live in 1Password and are fetched at play time.
+*.key
+*.pem
+id_rsa*
+id_ed25519*
+*.gpg
+.env
+.env.*
+secrets.yml
+vault-password
+.vault-pass*
+
+# Ansible
+*.retry
+.ansible/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# makepkg / AUR build leftovers
+*.pkg.tar.*
+
+# Editors and desktop environments
+.idea/
+.vscode/
+*.swp
+.DS_Store
