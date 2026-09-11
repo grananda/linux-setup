@@ -20,8 +20,12 @@ dotfiles, system configuration and secrets come next.
 | System config | services, kernel parameters, desktop settings | planned |
 | Secrets | SSH and GPG keys via 1Password | planned |
 
-The bootstrap has been checked with `--dry-run` on a live CachyOS install, in every
-way it can be invoked: from a clone, from another directory, and piped from curl.
+The bootstrap passes shellcheck, and has been checked with `--dry-run` on a live
+CachyOS install in every way it can be invoked: from a clone, from another
+directory, piped from curl, and as a copy downloaded on its own. Its clone update
+has run for real against a local git remote: a fast-forward, local changes kept or
+in the way, a branch with no upstream, and the restart when `bootstrap.sh` itself
+changes.
 
 The playbook passes `ansible-lint` on its strictest profile. A `--check` run against
 the reference machine wants to install only the three packages that are new to it,
@@ -34,40 +38,39 @@ Neither has run on a freshly installed system yet, which is their only real use 
 
 ## Quick start
 
-On a freshly installed machine:
-
-```sh
-git clone https://github.com/grananda/linux-setup.git
-cd linux-setup
-./bootstrap.sh --dry-run   # see what it would do
-./bootstrap.sh             # do it
-```
-
-Then the playbook, from the same directory:
-
-```sh
-ansible-playbook ansible/site.yml -K --check --diff   # see what it would change
-ansible-playbook ansible/site.yml -K                  # do it
-```
-
-`-K` asks for your sudo password once. Run it from the repository root: that is
-where `ansible.cfg` lives. Log out and back in after the first run: that is when
-the session picks up the default Node and Java.
-
-Or the bootstrap straight from GitHub, without cloning first:
+On a freshly installed machine, one command does everything: it installs what
+Ansible needs, clones this repository into `~/Git/linux-setup` (or updates the
+clone already there) and runs the playbook from it.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/grananda/linux-setup/main/bootstrap.sh | bash
+```
+
+From a clone, `./bootstrap.sh` does the same with that clone. Either way the
+clone is brought up to date first, so the playbook that runs is the one on GitHub.
+It asks for your sudo password twice: once for pacman, and again at Ansible's
+`BECOME password` prompt. Log out and back in after the first run: that is when
+the session picks up the default Node and Java.
+
+To see what it would do, without touching anything:
+
+```sh
 curl -fsSL https://raw.githubusercontent.com/grananda/linux-setup/main/bootstrap.sh | bash -s -- --dry-run
 ```
 
-The piped form only bootstraps. It leaves no clone behind, so the playbook still
-needs the `git clone` above; the collections the playbook needs are installed
-anyway, from the `requirements.yml` on GitHub. It is safe against a download cut
-short: nothing runs until the last line of the script is reached.
+Or step by step, to review the playbook's changes before it makes them. From
+the clone:
 
-Do not run it with `sudo`: it needs to know which user it is setting up, and it
-asks for the password itself when pacman needs it.
+```sh
+./bootstrap.sh --no-playbook                          # the bootstrap alone
+ansible-playbook ansible/site.yml -K --check --diff   # what the playbook would change
+ansible-playbook ansible/site.yml -K                  # then for real
+```
+
+Run `ansible-playbook` from the repository root: that is where `ansible.cfg`
+lives. Do not run the bootstrap with `sudo`: it needs to know which user it is
+setting up, and asks for the password itself. The piped form is safe against a
+download cut short: nothing runs until the last line of the script is reached.
 
 ## What it installs
 
@@ -129,8 +132,8 @@ and `~/.zshrc`.
 
 ## What the bootstrap does
 
-`bootstrap.sh` does only what Ansible cannot do for itself: exist, and be able to
-reach the AUR and Flathub. In order:
+`bootstrap.sh` does what Ansible cannot do for itself — exist, reach the AUR and
+Flathub, and find its playbook — and then hands over. In order:
 
 1. **Preflight checks** — CachyOS, not root, sudo available, network reachable.
 2. **System upgrade** — a full `-Syu`, with `archlinux-keyring` and
@@ -138,20 +141,29 @@ reach the AUR and Flathub. In order:
 3. **Hard dependencies** — `base-devel git python ansible flatpak paru`, only the
    ones missing.
 4. **Flathub remote** — added system-wide if it is not there yet.
-5. **Ansible collections** — from `ansible/requirements.yml`: `kewlfft.aur`, which
+5. **Repository** — brought up to date with `git pull --ff-only`, the clone the
+   script runs from or, piped from curl, the one in `$LINUX_SETUP_DIR` (default
+   `~/Git/linux-setup`), cloned there the first time. Local commits and
+   uncommitted changes are never overwritten: if the clone cannot fast-forward,
+   the script stops and says why. If `bootstrap.sh` itself changed, it starts
+   over with the new version.
+6. **Ansible collections** — from `ansible/requirements.yml`: `kewlfft.aur`, which
    the playbook uses for the AUR. `community.general` already comes with the
-   `ansible` package. Piped from curl, the file is fetched from GitHub.
+   `ansible` package.
+7. **The playbook** — `ansible-playbook ansible/site.yml -K`, from the clone.
 
-Everything past that point — application packages, dotfiles, services, secrets —
-is the playbook's job. If the script starts growing, something has ended up on
-the wrong side of the boundary.
+What the playbook does — application packages, toolchains, and later dotfiles,
+services and secrets — is its job, not the script's. If the script starts growing,
+something has ended up on the wrong side of the boundary.
 
 ### Options
 
 | Option | Effect |
 |---|---|
 | `--dry-run` | Prints what it would run and touches nothing. Does not ask for the sudo password. |
+| `--no-playbook` | Stops before the playbook, so it can be run by hand — with `--check --diff` first, for instance. |
 | `--no-upgrade` | Refreshes the databases instead of the full `-Syu`. For testing only: installing on merely refreshed databases is a partial upgrade. |
+| `LINUX_SETUP_DIR` | Environment variable: where the piped form clones the repository, or finds the clone to update. Defaults to `~/Git/linux-setup`. |
 | `-h`, `--help` | Usage. Piped from curl it prints a short summary, since there is no file to read the full header from. |
 
 ### Idempotency
@@ -164,9 +176,11 @@ a second run reports that there is nothing to do. What makes this hold is that
 nothing in the script appends to a file or accumulates state: every step is
 "make sure this is there".
 
-The `-Syu` is the exception. It is safe to repeat, but it is not a no-op: right
-after a run it finds nothing to do, a week later it upgrades the whole system. On
-a rolling release the target moves on its own.
+The exceptions are what tracks "latest": the `-Syu`, the clone, and the Node LTS
+and Java the playbook installs. They are safe to repeat, but they are not no-ops:
+right after a run they find nothing to do, a week later the `-Syu` upgrades the
+whole system and a new LTS gets installed. On a rolling release the target moves
+on its own.
 
 Running `--dry-run` twice proves nothing about any of this: it never changes the
 system, so the second pass is identical by construction.

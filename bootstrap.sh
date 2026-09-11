@@ -1,39 +1,48 @@
 #!/usr/bin/env bash
 #
-# bootstrap.sh - bring a freshly installed CachyOS to the point where Ansible can run.
+# bootstrap.sh - set up a freshly installed CachyOS in one go: what Ansible needs
+# to run, a clone of this repository, and then the playbook.
 #
-# It does only what Ansible cannot do for itself: exist, and be able to talk to
-# the AUR and to Flathub. Everything else - packages, dotfiles, services, secrets -
-# is the playbook's job, not this script's.
+# It does only what Ansible cannot do for itself: exist, reach the AUR and
+# Flathub, and find its playbook. Everything else - packages, dotfiles, services,
+# secrets - is the playbook's job, not this script's.
 #
 # Usage:
-#   ./bootstrap.sh                 install and upgrade
+#   ./bootstrap.sh                 everything: the bootstrap, then the playbook
 #   ./bootstrap.sh --dry-run       show what it would do, without touching anything
+#   ./bootstrap.sh --no-playbook   stop before the playbook
 #   ./bootstrap.sh --no-upgrade    skip the full -Syu (only refresh the databases)
 #
-# Or straight from GitHub, without cloning first:
+# Or straight from GitHub, without cloning first. It then clones the repository
+# into $LINUX_SETUP_DIR (default ~/Git/linux-setup), or updates the clone already
+# there, and runs the playbook from it:
 #   curl -fsSL https://raw.githubusercontent.com/grananda/linux-setup/main/bootstrap.sh | bash
 #   curl -fsSL ... | bash -s -- --dry-run
 #
-# Idempotent: running it twice does no harm. Only the -Syu can do real work on a
-# second run, and only because the mirrors have moved on since the first.
+# Idempotent: running it twice does no harm. On a second run only what tracks
+# "latest" does real work: the -Syu, the clone, and the Node LTS and Java the
+# playbook installs.
 
 set -euo pipefail
 
 readonly REPO_URL="https://github.com/grananda/linux-setup.git"
-readonly REQUIREMENTS_URL="https://raw.githubusercontent.com/grananda/linux-setup/main/ansible/requirements.yml"
 readonly FLATHUB_URL="https://flathub.org/repo/flathub.flatpakrepo"
 
-# Where the script lives, if anywhere. Piped from curl there is no file behind it:
-# BASH_SOURCE is empty ('curl | bash') or a pipe ('bash <(curl ...)'), and there is
-# no clone around it to find ansible/ in. REPO_DIR stays empty in that case.
+# The clone the script runs from, if any. Piped from curl there is no file behind
+# it: BASH_SOURCE is empty ('curl | bash') or a pipe ('bash <(curl ...)'). A copy
+# of the script downloaded on its own has no playbook next to it. Either way
+# REPO_DIR stays empty, and the repository gets cloned.
 readonly SELF="${BASH_SOURCE[0]:-}"
-if [[ -f "$SELF" ]]; then
-    readonly REPO_DIR="$(cd -- "$(dirname -- "$SELF")" && pwd)"
-else
-    readonly REPO_DIR=""
+REPO_DIR=""
+if [[ -f "$SELF" && -f "$(dirname -- "$SELF")/ansible/site.yml" ]]; then
+    REPO_DIR="$(cd -- "$(dirname -- "$SELF")" && pwd)"
 fi
-readonly REQUIREMENTS="${REPO_DIR:+${REPO_DIR}/ansible/requirements.yml}"
+readonly REPO_DIR
+
+# Where the repository gets cloned when the script does not run from a clone.
+# Otherwise, the clone it runs from is where the playbook runs.
+readonly CLONE_DIR="${LINUX_SETUP_DIR:-$HOME/Git/linux-setup}"
+readonly SETUP_DIR="${REPO_DIR:-$CLONE_DIR}"
 
 # Hard dependencies. Without these Ansible either does not start or cannot reach
 # the AUR and Flatpak.
@@ -50,6 +59,8 @@ readonly -a HARD_DEPS=(base-devel git python ansible flatpak paru)
 
 DRY_RUN=0
 UPGRADE=1
+PLAYBOOK=1
+ARGS=()
 
 if [[ -t 1 ]]; then
     readonly C_RESET=$'\e[0m' C_BOLD=$'\e[1m' C_DIM=$'\e[2m'
@@ -77,7 +88,11 @@ usage() {
     if [[ -f "$SELF" ]]; then
         awk 'NR>2 && /^#/ { sub(/^# ?/, ""); print; next } NR>2 { exit }' "$SELF"
     else
-        printf 'Usage: bootstrap.sh [--dry-run] [--no-upgrade]\nSee %s\n' "${REPO_URL%.git}"
+        printf 'Usage: bootstrap.sh [--dry-run] [--no-playbook] [--no-upgrade]\n'
+        # The variable's name is printed on purpose, not its value.
+        # shellcheck disable=SC2016
+        printf 'Piped from curl it clones the repository into $LINUX_SETUP_DIR (default ~/Git/linux-setup), or updates the clone there.\n'
+        printf 'See %s\n' "${REPO_URL%.git}"
     fi
 }
 
@@ -86,6 +101,7 @@ parse_args() {
         case "$1" in
             --dry-run)    DRY_RUN=1 ;;
             --no-upgrade) UPGRADE=0 ;;
+            --no-playbook) PLAYBOOK=0 ;;
             -h|--help)    usage; exit 0 ;;
             *)            die "unknown option: $1 (try --help)" ;;
         esac
@@ -190,33 +206,96 @@ add_flathub() {
     ok "flathub added"
 }
 
+# The playbook runs from a clone, kept up to date. Piped from curl the first time,
+# there is none yet: it gets cloned.
+ensure_clone() {
+    step "Repository"
+
+    if [[ -n "$REPO_DIR" ]]; then
+        update_clone "$REPO_DIR"
+        return
+    fi
+    if [[ -f "$CLONE_DIR/ansible/site.yml" ]]; then
+        update_clone "$CLONE_DIR"
+        return
+    fi
+    if [[ -n "$(ls -A "$CLONE_DIR" 2>/dev/null)" ]]; then
+        die "$CLONE_DIR exists and is not a clone of linux-setup; set LINUX_SETUP_DIR to clone elsewhere"
+    fi
+
+    run git clone --quiet "$REPO_URL" "$CLONE_DIR"
+    if (( DRY_RUN )); then
+        ok "would clone into $CLONE_DIR"
+    else
+        ok "cloned into $CLONE_DIR"
+    fi
+}
+
+# By fast-forward only, so local commits and uncommitted changes are never
+# overwritten. When that is not possible the script stops and says why, rather
+# than run a playbook older than the one on GitHub.
+update_clone() {
+    local dir="$1" before after
+
+    if ! git -C "$dir" rev-parse --abbrev-ref '@{upstream}' &>/dev/null; then
+        warn "$dir tracks no upstream branch: used as it is, not updated"
+        return
+    fi
+
+    before="$(git -C "$dir" rev-parse HEAD)"
+    run git -C "$dir" pull --ff-only --quiet \
+        || die "could not update $dir; git says why above. Usually local changes are in the way, or the history has diverged from GitHub. Sort that out and run again."
+    after="$(git -C "$dir" rev-parse HEAD)"
+
+    if (( DRY_RUN )); then
+        ok "would update $dir"
+    elif [[ "$before" == "$after" ]]; then
+        ok "$dir is up to date"
+    else
+        ok "updated $dir: ${before:0:7} -> ${after:0:7}"
+    fi
+
+    # Running from this clone, the script executing now may be older than the
+    # one just pulled. Start over with the new one, so the whole run comes from
+    # the same version.
+    if [[ "$dir" == "$REPO_DIR" && "$before" != "$after" ]] \
+        && ! git -C "$dir" diff --quiet "$before" "$after" -- bootstrap.sh; then
+        info "bootstrap.sh itself changed: starting over with the new version"
+        exec bash "$REPO_DIR/bootstrap.sh" "${ARGS[@]}"
+    fi
+}
+
 # Collections the playbook needs beyond what the 'ansible' package bundles
 # (community.general, with the pacman and flatpak modules): kewlfft.aur, for the
-# AUR. Piped from curl there is no clone to read the list from, so it comes from
-# the repository the script itself came from.
+# AUR.
 install_collections() {
     step "Ansible collections"
 
-    local requirements="$REQUIREMENTS"
-    if [[ -z "$requirements" ]]; then
-        info "no local clone (piped from curl): fetching requirements.yml from GitHub"
-        if (( DRY_RUN )); then
-            requirements="<temp file>"
-        else
-            requirements="$(mktemp)"
-        fi
-        run curl -fsSL -o "$requirements" "$REQUIREMENTS_URL"
-    elif [[ ! -f "$requirements" ]]; then
-        info "no ${requirements#"$REPO_DIR"/}; the ansible package already bundles community.general"
+    local requirements="$SETUP_DIR/ansible/requirements.yml"
+    if [[ ! -f "$requirements" ]] && (( ! DRY_RUN )); then
+        info "no ${requirements#"$SETUP_DIR"/}; the ansible package already bundles community.general"
         ok "nothing to do"
         return
     fi
 
     run ansible-galaxy collection install -r "$requirements"
-    if [[ -z "$REQUIREMENTS" ]] && (( ! DRY_RUN )); then
-        rm -f "$requirements"
-    fi
     ok "collections installed"
+}
+
+# Ansible asks for the sudo password itself (-K): it cannot reuse the one this
+# script was given. ansible.cfg is looked up in the working directory, hence -C.
+run_playbook() {
+    step "Playbook"
+
+    if (( ! PLAYBOOK )); then
+        info "skipped (--no-playbook). To run it, from $SETUP_DIR:"
+        info "  ansible-playbook ansible/site.yml -K"
+        return
+    fi
+
+    info "from $SETUP_DIR; at the BECOME prompt, your sudo password again"
+    run env -C "$SETUP_DIR" ansible-playbook ansible/site.yml -K \
+        || die "the playbook failed; fix the cause and run it again from $SETUP_DIR: ansible-playbook ansible/site.yml -K"
 }
 
 summary() {
@@ -227,14 +306,13 @@ summary() {
     fi
     info "ansible: $(ansible --version 2>/dev/null | head -1 || echo 'not available')"
     info "paru:    $(paru --version 2>/dev/null | head -1 || echo 'not available')"
-    if [[ -n "$REPO_DIR" ]]; then
-        printf '\n    Next step, from %s:\n      ansible-playbook ansible/site.yml -K\n' "$REPO_DIR"
-    else
-        printf '\n    Next step: clone %s and, from the clone:\n      ansible-playbook ansible/site.yml -K\n' "$REPO_URL"
+    if (( PLAYBOOK )); then
+        printf '\n    Log out and back in: that is when the session picks up the default Node and Java.\n'
     fi
 }
 
 main() {
+    ARGS=("$@")
     parse_args "$@"
 
     step "Preflight checks"
@@ -246,7 +324,9 @@ main() {
     sync_system
     install_hard_deps
     add_flathub
+    ensure_clone
     install_collections
+    run_playbook
     summary
 }
 
