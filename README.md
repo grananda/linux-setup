@@ -9,6 +9,10 @@ deliberate second target and shapes some decisions, but it is not supported yet.
 
 Early. Only the bootstrap exists; the playbook is the next step.
 
+The bootstrap has been checked with `--dry-run` on a live CachyOS install, in every
+way it can be invoked: from a clone, from another directory, and piped from curl.
+It has not yet run on a freshly installed system, which is its only real use case.
+
 | Layer | What it covers | State |
 |---|---|---|
 | Bootstrap | Hard dependencies so Ansible can run at all | done — `bootstrap.sh` |
@@ -28,22 +32,64 @@ cd linux-setup
 ./bootstrap.sh             # do it
 ```
 
+Or straight from GitHub, without cloning first:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/grananda/linux-setup/main/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/grananda/linux-setup/main/bootstrap.sh | bash -s -- --dry-run
+```
+
+The piped form only bootstraps. It leaves no clone behind, so the playbook still
+needs the `git clone` above, and it skips the Ansible collections step because
+there is no `requirements.yml` to read. It is safe against a download cut short:
+nothing runs until the last line of the script is reached.
+
 Do not run it with `sudo`: it needs to know which user it is setting up, and it
 asks for the password itself when pacman needs it.
 
-## The bootstrap boundary
+## What the bootstrap does
 
 `bootstrap.sh` does only what Ansible cannot do for itself: exist, and be able to
-reach the AUR and Flathub. Six packages (`base-devel git python ansible flatpak
-paru`), a full `-Syu` with both keyrings, and the Flathub remote. Nothing else.
+reach the AUR and Flathub. In order:
+
+1. **Preflight checks** — CachyOS, not root, sudo available, network reachable.
+2. **System upgrade** — a full `-Syu`, with `archlinux-keyring` and
+   `cachyos-keyring` in the same transaction.
+3. **Hard dependencies** — `base-devel git python ansible flatpak paru`, only the
+   ones missing.
+4. **Flathub remote** — added system-wide if it is not there yet.
+5. **Ansible collections** — from `ansible/requirements.yml`, only when running
+   from a clone and the file exists. The `ansible` package already bundles
+   `community.general`, so today there is nothing to install.
 
 Everything past that point — application packages, dotfiles, services, secrets —
 is the playbook's job. If the script starts growing, something has ended up on
 the wrong side of the boundary.
 
-It is idempotent: running it twice does no harm. `--dry-run` touches nothing and
-does not ask for credentials; `--no-upgrade` skips the full `-Syu` and is for
-testing only, since installing on merely refreshed databases is a partial upgrade.
+### Options
+
+| Option | Effect |
+|---|---|
+| `--dry-run` | Prints what it would run and touches nothing. Does not ask for the sudo password. |
+| `--no-upgrade` | Refreshes the databases instead of the full `-Syu`. For testing only: installing on merely refreshed databases is a partial upgrade. |
+| `-h`, `--help` | Usage. Piped from curl it prints a short summary, since there is no file to read the full header from. |
+
+### Idempotency
+
+Running it twice does no harm, but not every step is idempotent in the same way.
+
+The installing steps converge. Dependencies and the Flathub remote are checked
+before acting, and the commands carry `--needed` and `--if-not-exists` anyway, so
+a second run reports that there is nothing to do. What makes this hold is that
+nothing in the script appends to a file or accumulates state: every step is
+"make sure this is there".
+
+The `-Syu` is the exception. It is safe to repeat, but it is not a no-op: right
+after a run it finds nothing to do, a week later it upgrades the whole system. On
+a rolling release the target moves on its own.
+
+Running `--dry-run` twice proves nothing about any of this: it never changes the
+system, so the second pass is identical by construction.
 
 ## Notes on the design
 

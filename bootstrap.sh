@@ -11,13 +11,28 @@
 #   ./bootstrap.sh --dry-run       show what it would do, without touching anything
 #   ./bootstrap.sh --no-upgrade    skip the full -Syu (only refresh the databases)
 #
-# Idempotent: running it twice does no harm.
+# Or straight from GitHub, without cloning first:
+#   curl -fsSL https://raw.githubusercontent.com/grananda/linux-setup/main/bootstrap.sh | bash
+#   curl -fsSL ... | bash -s -- --dry-run
+#
+# Idempotent: running it twice does no harm. Only the -Syu can do real work on a
+# second run, and only because the mirrors have moved on since the first.
 
 set -euo pipefail
 
-readonly REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-readonly REQUIREMENTS="${REPO_DIR}/ansible/requirements.yml"
+readonly REPO_URL="https://github.com/grananda/linux-setup.git"
 readonly FLATHUB_URL="https://flathub.org/repo/flathub.flatpakrepo"
+
+# Where the script lives, if anywhere. Piped from curl there is no file behind it:
+# BASH_SOURCE is empty ('curl | bash') or a pipe ('bash <(curl ...)'), and there is
+# no clone around it to find ansible/ in. REPO_DIR stays empty in that case.
+readonly SELF="${BASH_SOURCE[0]:-}"
+if [[ -f "$SELF" ]]; then
+    readonly REPO_DIR="$(cd -- "$(dirname -- "$SELF")" && pwd)"
+else
+    readonly REPO_DIR=""
+fi
+readonly REQUIREMENTS="${REPO_DIR:+${REPO_DIR}/ansible/requirements.yml}"
 
 # Hard dependencies. Without these Ansible either does not start or cannot reach
 # the AUR and Flatpak.
@@ -57,13 +72,20 @@ run() {
     "$@"
 }
 
+usage() {
+    if [[ -f "$SELF" ]]; then
+        awk 'NR>2 && /^#/ { sub(/^# ?/, ""); print; next } NR>2 { exit }' "$SELF"
+    else
+        printf 'Usage: bootstrap.sh [--dry-run] [--no-upgrade]\nSee %s\n' "${REPO_URL%.git}"
+    fi
+}
+
 parse_args() {
     while (( $# )); do
         case "$1" in
             --dry-run)    DRY_RUN=1 ;;
             --no-upgrade) UPGRADE=0 ;;
-            -h|--help)    awk 'NR>2 && /^#/ { sub(/^# ?/, ""); print; next } NR>2 { exit }' \
-                              "${BASH_SOURCE[0]}"; exit 0 ;;
+            -h|--help)    usage; exit 0 ;;
             *)            die "unknown option: $1 (try --help)" ;;
         esac
         shift
@@ -173,6 +195,12 @@ add_flathub() {
 install_collections() {
     step "Ansible collections"
 
+    if [[ -z "$REQUIREMENTS" ]]; then
+        info "no local clone (piped from curl); the ansible package already bundles community.general"
+        ok "nothing to do"
+        return
+    fi
+
     if [[ ! -f "$REQUIREMENTS" ]]; then
         info "no ${REQUIREMENTS#"$REPO_DIR"/}; the ansible package already bundles community.general"
         ok "nothing to do"
@@ -191,7 +219,11 @@ summary() {
     fi
     info "ansible: $(ansible --version 2>/dev/null | head -1 || echo 'not available')"
     info "paru:    $(paru --version 2>/dev/null | head -1 || echo 'not available')"
-    printf '\n    Next step: the playbook.\n'
+    if [[ -n "$REPO_DIR" ]]; then
+        printf '\n    Next step: the playbook.\n'
+    else
+        printf '\n    Next step: clone %s and run the playbook.\n' "$REPO_URL"
+    fi
 }
 
 main() {
@@ -210,4 +242,6 @@ main() {
     summary
 }
 
+# Nothing runs until this last line. If a 'curl | bash' download is cut short,
+# bash never reaches it and the script does nothing instead of something half-done.
 main "$@"
