@@ -1,0 +1,72 @@
+# Node and Java live in your home, managed by fnm and SDKMAN rather than pacman.
+# Everything here runs as you: no task needs root.
+
+# fnm installs the newest LTS when there is a new one, and always points the
+# 'lts-latest' alias at it. 'default' points at that alias, not at a version,
+# so it follows every new LTS without being touched again.
+- name: Install the latest Node LTS and make it the default
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      aliases="$HOME/.local/share/fnm/aliases"
+      before=$(readlink -f "$aliases/lts-latest" || true)
+      fnm install --lts
+      [ "$(readlink -f "$aliases/lts-latest")" = "$before" ] || echo changed
+      if [ "$(readlink "$aliases/default" || true)" != "$aliases/lts-latest" ]; then
+          fnm default lts-latest
+          echo changed
+      fi
+    executable: /bin/bash
+  register: toolchains_node
+  changed_when: "'changed' in toolchains_node.stdout_lines"
+
+# The installer also appends its init line to ~/.bashrc and ~/.zshrc, which is
+# what gives those shells the 'sdk' command. Java itself does not depend on it:
+# see the session PATH below.
+- name: Install SDKMAN
+  ansible.builtin.shell:
+    cmd: set -o pipefail && curl -fsSL https://get.sdkman.io | bash
+    executable: /bin/bash
+    creates: "{{ ansible_facts.env.HOME }}/.sdkman/bin/sdkman-init.sh"
+
+# SDKMAN's functions do not survive 'set -e', so each step checks its own exit.
+# 'sdk' rereads its config file on every call, so an auto-answer set here would
+# not stick. Its input comes from /dev/null instead: any question it asks gets
+# no answer, which takes the default.
+- name: Install Java and make it the default
+  ansible.builtin.shell:
+    cmd: |
+      source "$HOME/.sdkman/bin/sdkman-init.sh"
+      version={{ toolchains_java_version | quote }}
+      if [ -z "$version" ]; then
+          version=$(curl -fsSL https://api.sdkman.io/2/candidates/default/java) || exit 1
+      fi
+      current="$SDKMAN_DIR/candidates/java/current"
+      before=$(readlink "$current")
+      sdk install java "$version" < /dev/null || exit 1
+      sdk default java "$version" || exit 1
+      [ "$(readlink "$current")" = "$before" ] || echo changed
+    executable: /bin/bash
+  register: toolchains_java
+  changed_when: "'changed' in toolchains_java.stdout_lines"
+
+# fnm and SDKMAN each expect a line in the shell's rc file, but SDKMAN only
+# writes one for bash and zsh, and apps started from the desktop - VS Code,
+# JetBrains - read no rc file at all. systemd's environment.d reaches the whole
+# Plasma session instead, whatever the shell. It takes effect at the next login.
+- name: Create the session environment directory
+  ansible.builtin.file:
+    path: "{{ ansible_facts.env.HOME }}/.config/environment.d"
+    state: directory
+    mode: "0755"
+
+- name: Put the default Node and Java on the session PATH
+  ansible.builtin.copy:
+    dest: "{{ ansible_facts.env.HOME }}/.config/environment.d/60-toolchains.conf"
+    content: |
+      # Managed by linux-setup (ansible/roles/toolchains). The default Node from fnm
+      # and the default Java from SDKMAN, for every shell and app in the session.
+      # They go first, ahead of any system Node pulled in as a dependency.
+      JAVA_HOME=${HOME}/.sdkman/candidates/java/current
+      PATH=${HOME}/.local/share/fnm/aliases/default/bin:${JAVA_HOME}/bin:${PATH}
+    mode: "0644"

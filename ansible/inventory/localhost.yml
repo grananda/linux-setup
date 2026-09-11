@@ -1,0 +1,13 @@
+# One machine: this one. No SSH, no remote hosts.
+all:
+  hosts:
+    localhost:
+      ansible_connection: local
+      ansible_python_interpreter: /usr/bin/python3
+
+      # Which manifest profiles this machine gets, from ansible/manifest/<name>.yml.
+      # Removing a line leaves that profile out.
+      profiles:
+        - base
+        - dev
+        - vmware

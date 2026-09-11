@@ -1,0 +1,59 @@
+# makepkg refuses to run as root, and paru only needs sudo for the final
+# 'pacman -U'. So AUR packages are built by a dedicated system account whose one
+# privilege is running pacman without a password. That is root-equivalent, but
+# only for whoever can already become the account, which takes root to begin
+# with. A system uid also keeps it off the login screen.
+
+- name: Create the AUR build account
+  become: true
+  ansible.builtin.user:
+    name: "{{ packages_aur_builder }}"
+    system: true
+    create_home: true
+    home: "/var/lib/{{ packages_aur_builder }}"
+    shell: /usr/bin/nologin
+
+- name: Let the build account run pacman, and nothing else, without a password
+  become: true
+  ansible.builtin.copy:
+    dest: "/etc/sudoers.d/50-{{ packages_aur_builder }}"
+    content: "{{ packages_aur_builder }} ALL=(root) NOPASSWD: /usr/bin/pacman\n"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: visudo -cf %s
+
+- name: Import the PGP keys AUR sources are signed with
+  become: true
+  become_user: "{{ packages_aur_builder }}"
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      if gpg --list-keys {{ item.id | quote }} >/dev/null 2>&1; then
+          echo present
+          exit 0
+      fi
+      curl -fsSL {{ item.url | quote }} | gpg --import
+      # Whatever the URL served, the build only trusts the pinned fingerprint.
+      gpg --list-keys {{ item.id | quote }} >/dev/null
+    executable: /bin/bash
+  register: packages_key
+  changed_when: packages_key.stdout != 'present'
+  loop: "{{ packages_pgp_keys }}"
+  loop_control:
+    label: "{{ item.id }}"
+
+# One broken PKGBUILD must not leave the rest of the machine unconfigured. Each
+# package builds on its own, failures are collected, and site.yml reports them
+# at the end of the run, once every other layer is done.
+- name: Build and install AUR packages
+  become: true
+  become_user: "{{ packages_aur_builder }}"
+  kewlfft.aur.aur:
+    name: "{{ item }}"
+    use: paru
+    extra_args: --skipreview
+    state: present
+  loop: "{{ packages_aur }}"
+  register: packages_aur_result
+  ignore_errors: true

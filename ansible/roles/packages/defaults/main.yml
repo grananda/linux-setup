@@ -1,0 +1,6 @@
+# One YAML file per profile. The machine picks its profiles in the inventory.
+packages_manifest_dir: "{{ playbook_dir }}/manifest"
+
+# makepkg refuses to run as root, so AUR packages are built by this system
+# account. tasks/aur.yml explains what it is allowed to do and why.
+packages_aur_builder: aur_builder

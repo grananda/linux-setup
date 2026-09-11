@@ -1,0 +1,29 @@
+# Applications added on top of CachyOS. Anything not listed here already ships
+# with the installer, and stays the installer's business. flatpak and paru are
+# not listed either: bootstrap.sh owns them.
+
+packages:
+  # The secrets layer reads SSH and GPG keys from 1Password, so no machine gets
+  # far without it.
+  - 1password
+  - 1password-cli
+  - brave-bin
+  - nextcloud-client
+  - onlyoffice-bin
+  - shelly
+  # Shelly's Flatpak support.
+  - shelly-flatpak-backend
+  # Wayland clipboard for the command line: wl-copy, wl-paste.
+  - wl-clipboard
+
+flatpaks:
+  # Microsoft Teams, through the community client: Microsoft no longer ships one
+  # for Linux.
+  - com.github.IsmaelMartinez.teams_for_linux
+
+pgp_keys:
+  # 1Password signs its tarballs, and makepkg refuses to build without the key.
+  # Fetched from the vendor rather than a keyserver, which fails often enough;
+  # the import is checked against this fingerprint.
+  - id: 3FEF9748469ADBE15DA7CA80AC2D62742012EA22
+    url: https://downloads.1password.com/linux/keys/1password.asc

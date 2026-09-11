@@ -1,0 +1,48 @@
+- name: Check that the machine declares its profiles
+  ansible.builtin.assert:
+    that: profiles is defined and profiles | length > 0
+    fail_msg: "Set 'profiles' for this host in ansible/inventory/localhost.yml"
+    quiet: true
+
+- name: Load the manifest of each profile
+  ansible.builtin.set_fact:
+    packages_manifest: >-
+      {{ packages_manifest | default([])
+         + [lookup('ansible.builtin.file', packages_manifest_dir ~ '/' ~ item ~ '.yml') | from_yaml] }}
+  loop: "{{ profiles }}"
+
+- name: Merge the profiles
+  ansible.builtin.set_fact:
+    packages_declared: "{{ packages_manifest | map(attribute='packages', default=[]) | flatten | unique | sort }}"
+    packages_flatpaks: "{{ packages_manifest | map(attribute='flatpaks', default=[]) | flatten | unique | sort }}"
+    packages_pgp_keys: "{{ packages_manifest | map(attribute='pgp_keys', default=[]) | flatten | unique(attribute='id') }}"
+
+# The manifest does not say which packages come from the AUR, because that
+# depends on the distro: brave-bin is a binary in [cachyos] and an AUR package
+# on plain Arch. Whatever the sync repositories provide goes through pacman, the
+# rest through the AUR, so the same manifest works on both.
+- name: List what the sync repositories provide
+  ansible.builtin.command: pacman -Slq
+  register: packages_sync
+  changed_when: false
+  check_mode: false
+
+- name: Split repository packages from AUR packages
+  ansible.builtin.set_fact:
+    packages_repo: "{{ packages_declared | intersect(packages_sync.stdout_lines) }}"
+    packages_aur: "{{ packages_declared | difference(packages_sync.stdout_lines) }}"
+
+- name: Install repository packages
+  become: true
+  community.general.pacman:
+    name: "{{ packages_repo }}"
+    state: present
+  when: packages_repo | length > 0
+
+- name: Install AUR packages
+  ansible.builtin.import_tasks: aur.yml
+  when: packages_aur | length > 0
+
+- name: Install Flatpak apps
+  ansible.builtin.import_tasks: flatpak.yml
+  when: packages_flatpaks | length > 0

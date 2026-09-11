@@ -1,0 +1,37 @@
+# The whole workstation, layer by layer. Each layer is a tagged role, so one can
+# run on its own:
+#
+#   ansible-playbook ansible/site.yml -K                      everything
+#   ansible-playbook ansible/site.yml -K --tags toolchains    one layer
+#   ansible-playbook ansible/site.yml -K --check --diff       what would change
+#
+# -K asks for your sudo password once; only the tasks that touch the system use it.
+
+- name: Workstation
+  hosts: localhost
+  roles:
+    - role: packages
+      tags: [packages]
+    - role: toolchains
+      tags: [toolchains]
+      when: "'dev' in profiles"
+    - role: vmware
+      tags: [vmware]
+      when: "'vmware' in profiles"
+
+  post_tasks:
+    # The packages role lets AUR builds fail without stopping the run, so one
+    # broken PKGBUILD cannot leave the rest of the machine unconfigured. This is
+    # where the run still turns red for them.
+    - name: Report AUR packages that did not install
+      ansible.builtin.fail:
+        msg: >-
+          Everything else is in place, but these AUR packages failed to build:
+          {{ packages_aur_failed | join(', ') }}
+      vars:
+        packages_aur_failed: >-
+          {{ (packages_aur_result.results | default([]))
+             | selectattr('failed', 'defined') | selectattr('failed')
+             | map(attribute='item') | list }}
+      when: packages_aur_failed | length > 0
+      tags: [always]

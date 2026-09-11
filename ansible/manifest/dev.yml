@@ -1,0 +1,28 @@
+# Development: toolchains, editors, containers.
+#
+# Node and Java are not packages: the toolchains role installs them in your home
+# through fnm and SDKMAN.
+
+packages:
+  # languages and runtime managers
+  - fnm
+  - go
+  - uv
+  # SDKMAN's installer refuses to run without zip and unzip.
+  - unzip
+  - zip
+
+  # editors and tools
+  - jetbrains-toolbox
+  - postman-bin
+  - visual-studio-code-bin
+
+  # git
+  - git-lfs
+  - github-cli
+  - github-desktop
+
+  # containers
+  - distrobox
+  - podman
+  - podman-compose

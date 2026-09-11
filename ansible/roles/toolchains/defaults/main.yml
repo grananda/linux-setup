@@ -1,0 +1,3 @@
+# A SDKMAN version id, as 'sdk list java' shows them. Empty means SDKMAN's own
+# default, which is the current Temurin LTS and moves on as new ones ship.
+toolchains_java_version: ""

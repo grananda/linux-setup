@@ -21,6 +21,7 @@
 set -euo pipefail
 
 readonly REPO_URL="https://github.com/grananda/linux-setup.git"
+readonly REQUIREMENTS_URL="https://raw.githubusercontent.com/grananda/linux-setup/main/ansible/requirements.yml"
 readonly FLATHUB_URL="https://flathub.org/repo/flathub.flatpakrepo"
 
 # Where the script lives, if anywhere. Piped from curl there is no file behind it:
@@ -189,25 +190,32 @@ add_flathub() {
     ok "flathub added"
 }
 
-# The 'ansible' package from [extra] already bundles community.general (the pacman
-# and flatpak modules), so this is only needed if the playbook asks for extra
-# collections.
+# Collections the playbook needs beyond what the 'ansible' package bundles
+# (community.general, with the pacman and flatpak modules): kewlfft.aur, for the
+# AUR. Piped from curl there is no clone to read the list from, so it comes from
+# the repository the script itself came from.
 install_collections() {
     step "Ansible collections"
 
-    if [[ -z "$REQUIREMENTS" ]]; then
-        info "no local clone (piped from curl); the ansible package already bundles community.general"
+    local requirements="$REQUIREMENTS"
+    if [[ -z "$requirements" ]]; then
+        info "no local clone (piped from curl): fetching requirements.yml from GitHub"
+        if (( DRY_RUN )); then
+            requirements="<temp file>"
+        else
+            requirements="$(mktemp)"
+        fi
+        run curl -fsSL -o "$requirements" "$REQUIREMENTS_URL"
+    elif [[ ! -f "$requirements" ]]; then
+        info "no ${requirements#"$REPO_DIR"/}; the ansible package already bundles community.general"
         ok "nothing to do"
         return
     fi
 
-    if [[ ! -f "$REQUIREMENTS" ]]; then
-        info "no ${REQUIREMENTS#"$REPO_DIR"/}; the ansible package already bundles community.general"
-        ok "nothing to do"
-        return
+    run ansible-galaxy collection install -r "$requirements"
+    if [[ -z "$REQUIREMENTS" ]] && (( ! DRY_RUN )); then
+        rm -f "$requirements"
     fi
-
-    run ansible-galaxy collection install -r "$REQUIREMENTS"
     ok "collections installed"
 }
 
@@ -220,9 +228,9 @@ summary() {
     info "ansible: $(ansible --version 2>/dev/null | head -1 || echo 'not available')"
     info "paru:    $(paru --version 2>/dev/null | head -1 || echo 'not available')"
     if [[ -n "$REPO_DIR" ]]; then
-        printf '\n    Next step: the playbook.\n'
+        printf '\n    Next step, from %s:\n      ansible-playbook ansible/site.yml -K\n' "$REPO_DIR"
     else
-        printf '\n    Next step: clone %s and run the playbook.\n' "$REPO_URL"
+        printf '\n    Next step: clone %s and, from the clone:\n      ansible-playbook ansible/site.yml -K\n' "$REPO_URL"
     fi
 }
 

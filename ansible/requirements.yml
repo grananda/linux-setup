@@ -1,0 +1,5 @@
+# Collections the playbook needs beyond what the 'ansible' package bundles.
+# bootstrap.sh installs them.
+collections:
+  - name: kewlfft.aur
+    version: ">=0.13.0"

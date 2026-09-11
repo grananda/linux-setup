@@ -1,0 +1,8 @@
+# System-wide, like the Flathub remote bootstrap.sh adds.
+- name: Install Flatpak apps
+  become: true
+  community.general.flatpak:
+    name: "{{ packages_flatpaks }}"
+    remote: flathub
+    method: system
+    state: present
