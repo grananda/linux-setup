@@ -1,0 +1,18 @@
+# Tools whose vendors ship their own install script. Each runs once, as you, and
+# the tool keeps itself up to date from then on.
+#
+# ~/.local/bin goes on the PATH first: the Codex script otherwise writes it into a
+# shell profile. It still does when it finds another codex on the PATH and takes it
+# for an npm install, which it can do even with a native binary. A fresh machine
+# has no codex, and where ~/.local/bin/codex already exists the script never runs.
+- name: Install with its official installer
+  ansible.builtin.shell:
+    cmd: "set -o pipefail && curl -fsSL {{ item.url | quote }} | bash"
+    executable: /bin/bash
+    creates: "{{ ansible_facts.env.HOME }}/{{ item.creates }}"
+  environment: >-
+    {{ {'PATH': ansible_facts.env.HOME ~ '/.local/bin:' ~ ansible_facts.env.PATH}
+       | combine(item.environment | default({})) }}
+  loop: "{{ packages_installers }}"
+  loop_control:
+    label: "{{ item.name }}"

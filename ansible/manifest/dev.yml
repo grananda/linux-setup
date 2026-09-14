@@ -26,3 +26,20 @@ packages:
   - distrobox
   - podman
   - podman-compose
+
+# Installed by their vendors' own scripts rather than a package manager. Each runs
+# once, as you, puts the tool in ~/.local/bin, and the tool keeps itself up to date
+# from then on.
+installers:
+  - name: claude-code
+    url: https://claude.ai/install.sh
+    creates: .local/bin/claude
+
+  # Also packaged, as openai-codex, but this is what the reference machine runs:
+  # both would leave two codex commands, the installer's one first on the PATH.
+  - name: codex
+    url: https://chatgpt.com/codex/install.sh
+    creates: .local/bin/codex
+    environment:
+      # Nobody is there to answer its questions.
+      CODEX_NON_INTERACTIVE: "1"

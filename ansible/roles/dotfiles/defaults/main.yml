@@ -1,0 +1,8 @@
+# The repository's dotfiles/ directory, which mirrors the home directory.
+dotfiles_source: "{{ playbook_dir | dirname }}/dotfiles"
+
+# Permissions that cannot be left to the umask, nor to the repository, which only
+# tracks the executable bit. Paths are relative to the home directory.
+dotfiles_modes:
+  .ssh: "0700"
+  .ssh/config: "0600"

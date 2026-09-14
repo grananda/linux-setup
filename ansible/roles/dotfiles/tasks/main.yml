@@ -1,0 +1,36 @@
+# Everything under dotfiles/ mirrors the home directory: dotfiles/.config/foo
+# lands in ~/.config/foo. Adding a dotfile is putting it in the matching place.
+
+- name: Find the dotfiles in the repository
+  ansible.builtin.find:
+    paths: "{{ dotfiles_source }}"
+    file_type: file
+    hidden: true
+    recurse: true
+  register: dotfiles_found
+
+# u+rwx only makes sure the owner can use them, so an existing directory keeps the
+# rest of its permissions. The ones that need exact permissions, like ~/.ssh, are
+# listed in dotfiles_modes.
+- name: Create the directories they go in
+  ansible.builtin.file:
+    path: "{{ ansible_facts.env.HOME }}/{{ item }}"
+    state: directory
+    mode: "{{ dotfiles_modes[item] | default('u+rwx') }}"
+  loop: >-
+    {{ dotfiles_found.files | map(attribute='path') | map('relpath', dotfiles_source)
+       | map('dirname') | reject('equalto', '') | unique | list }}
+
+# A copy rather than a link, so the home directory does not depend on where the
+# clone lives. The price is that an edit made in place is overwritten by the next
+# run. backup keeps the overwritten file next to the new one, so nothing is lost,
+# but the change belongs in the repository.
+- name: Copy the dotfiles into the home directory
+  ansible.builtin.copy:
+    src: "{{ item.path }}"
+    dest: "{{ ansible_facts.env.HOME }}/{{ item.path | relpath(dotfiles_source) }}"
+    mode: "{{ dotfiles_modes[item.path | relpath(dotfiles_source)] | default('preserve') }}"
+    backup: true
+  loop: "{{ dotfiles_found.files }}"
+  loop_control:
+    label: "{{ item.path | relpath(dotfiles_source) }}"

@@ -1,0 +1,20 @@
+{
+  "enabledPlugins": {
+    "aiad@aidd-sdd": true,
+    "aiba@aidd-sdd": true,
+    "aidd@aidd-sdd": true,
+    "aifg@aidd-sdd": true,
+    "aisdd@aidd-sdd": true,
+    "boosters@aidd-sdd": true
+  },
+  "extraKnownMarketplaces": {
+    "aidd-sdd": {
+      "source": {
+        "source": "github",
+        "repo": "grananda/aidd-marketplace"
+      }
+    }
+  },
+  "theme": "dark",
+  "effortLevel": "xhigh"
+}

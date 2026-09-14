@@ -15,9 +15,8 @@
     - role: toolchains
       tags: [toolchains]
       when: "'dev' in profiles"
-    - role: vmware
-      tags: [vmware]
-      when: "'vmware' in profiles"
+    - role: dotfiles
+      tags: [dotfiles]
 
   post_tasks:
     # The packages role lets AUR builds fail without stopping the run, so one
@@ -27,7 +26,10 @@
       ansible.builtin.fail:
         msg: >-
           Everything else is in place, but these AUR packages failed to build:
-          {{ packages_aur_failed | join(', ') }}
+          {{ packages_aur_failed | join(', ') }}. To see the whole error, build
+          one by hand the way the playbook does:
+          sudo -u {{ packages_aur_builder | default('aur_builder') }} -H bash -c
+          'cd && paru -S --needed --skipreview {{ packages_aur_failed | first }}'
       vars:
         packages_aur_failed: >-
           {{ (packages_aur_result.results | default([]))

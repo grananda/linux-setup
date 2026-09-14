@@ -1,5 +1,5 @@
-# Node and Java live in your home, managed by fnm and SDKMAN rather than pacman.
-# Everything here runs as you: no task needs root.
+# Node and Java live in your home, managed by fnm and SDKMAN rather than pacman,
+# with a default version set. Everything here runs as you: no task needs root.
 
 # fnm installs the newest LTS when there is a new one, and always points the
 # 'lts-latest' alias at it. 'default' points at that alias, not at a version,
@@ -60,13 +60,14 @@
     state: directory
     mode: "0755"
 
-- name: Put the default Node and Java on the session PATH
+- name: Put the default Node and Java, and ~/.local/bin, on the session PATH
   ansible.builtin.copy:
     dest: "{{ ansible_facts.env.HOME }}/.config/environment.d/60-toolchains.conf"
     content: |
-      # Managed by linux-setup (ansible/roles/toolchains). The default Node from fnm
-      # and the default Java from SDKMAN, for every shell and app in the session.
-      # They go first, ahead of any system Node pulled in as a dependency.
+      # Managed by linux-setup (ansible/roles/toolchains). The default Node from fnm,
+      # the default Java from SDKMAN, and ~/.local/bin, where the manifest's
+      # installers put their tools, for every shell and app in the session. They go
+      # first, ahead of any system Node pulled in as a dependency.
       JAVA_HOME=${HOME}/.sdkman/candidates/java/current
-      PATH=${HOME}/.local/share/fnm/aliases/default/bin:${JAVA_HOME}/bin:${PATH}
+      PATH=${HOME}/.local/bin:${HOME}/.local/share/fnm/aliases/default/bin:${JAVA_HOME}/bin:${PATH}
     mode: "0644"

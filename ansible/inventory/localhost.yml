@@ -10,4 +10,3 @@ all:
       profiles:
         - base
         - dev
-        - vmware

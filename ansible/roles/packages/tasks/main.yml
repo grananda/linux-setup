@@ -13,14 +13,18 @@
 
 - name: Merge the profiles
   ansible.builtin.set_fact:
-    packages_declared: "{{ packages_manifest | map(attribute='packages', default=[]) | flatten | unique | sort }}"
+    packages_declared: "{{ packages_manifest | map(attribute='packages', default=[]) | flatten | unique }}"
     packages_flatpaks: "{{ packages_manifest | map(attribute='flatpaks', default=[]) | flatten | unique | sort }}"
     packages_pgp_keys: "{{ packages_manifest | map(attribute='pgp_keys', default=[]) | flatten | unique(attribute='id') }}"
+    packages_installers: "{{ packages_manifest | map(attribute='installers', default=[]) | flatten | unique(attribute='name') }}"
 
 # The manifest does not say which packages come from the AUR, because that
 # depends on the distro: brave-bin is a binary in [cachyos] and an AUR package
 # on plain Arch. Whatever the sync repositories provide goes through pacman, the
 # rest through the AUR, so the same manifest works on both.
+#
+# AUR packages are built in the manifest's order, so an AUR package another one
+# needs in order to build can be listed right before it.
 - name: List what the sync repositories provide
   ansible.builtin.command: pacman -Slq
   register: packages_sync
@@ -29,8 +33,8 @@
 
 - name: Split repository packages from AUR packages
   ansible.builtin.set_fact:
-    packages_repo: "{{ packages_declared | intersect(packages_sync.stdout_lines) }}"
-    packages_aur: "{{ packages_declared | difference(packages_sync.stdout_lines) }}"
+    packages_repo: "{{ packages_declared | select('in', packages_sync.stdout_lines) | list }}"
+    packages_aur: "{{ packages_declared | reject('in', packages_sync.stdout_lines) | list }}"
 
 - name: Install repository packages
   become: true
@@ -46,3 +50,7 @@
 - name: Install Flatpak apps
   ansible.builtin.import_tasks: flatpak.yml
   when: packages_flatpaks | length > 0
+
+- name: Run the official installers
+  ansible.builtin.import_tasks: installers.yml
+  when: packages_installers | length > 0

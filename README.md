@@ -7,16 +7,15 @@ deliberate second target and shapes some decisions, but it is not supported yet.
 
 ## Status
 
-Early. The bootstrap, the packages, the toolchains and VMware are written;
-dotfiles, system configuration and secrets come next.
+Early. The bootstrap, the packages and the toolchains are written, and the
+dotfiles have started; system configuration and secrets come next.
 
 | Layer | What it covers | State |
 |---|---|---|
 | Bootstrap | Hard dependencies so Ansible can run at all | done — `bootstrap.sh` |
-| Packages | pacman, AUR (paru), Flatpak | written — `roles/packages` |
+| Packages | pacman, AUR (paru), Flatpak, official installers | written — `roles/packages` |
 | Toolchains | Node through fnm, Java through SDKMAN | written — `roles/toolchains` |
-| VMware | kernel headers, on-demand services | written — `roles/vmware` |
-| Dotfiles | chezmoi | planned |
+| Dotfiles | files in `dotfiles/`, copied into the home directory | started — `roles/dotfiles` |
 | System config | services, kernel parameters, desktop settings | planned |
 | Secrets | SSH and GPG keys via 1Password | planned |
 
@@ -28,13 +27,19 @@ in the way, a branch with no upstream, and the restart when `bootstrap.sh` itsel
 changes.
 
 The playbook passes `ansible-lint` on its strictest profile. A `--check` run against
-the reference machine wants to install only the three packages that are new to it,
-and to add the configuration nothing had done yet: the AUR build account, the
-session PATH file and VMware's on-demand services. Check mode cannot see inside
-the tasks that need root or only run for real — the sudoers rule, the key import,
-fnm and SDKMAN — so those have only been linted.
+the reference machine wants only what is new to it: three packages, SDKMAN, the
+AUR build account and the session PATH file.
 
-Neither has run on a freshly installed system yet, which is their only real use case.
+Everything that runs as the user has also run for real, against an empty home
+directory set up like a fresh machine: Node, Java, Claude Code, Codex and the
+dotfiles all landed and worked, and a second run changed nothing. The steps that
+need root — pacman, the AUR builds, Flatpak — have only been through `--check`,
+and the sudoers rule for the AUR account not even that: reading `/etc/sudoers.d`
+already takes root.
+
+On a freshly installed machine, the bootstrap and an earlier version of the
+playbook have run, which is how VMware turned out to break. The current version
+has not run there yet.
 
 ## Quick start
 
@@ -75,7 +80,8 @@ download cut short: nothing runs until the last line of the script is reached.
 ## What it installs
 
 On top of what CachyOS already ships, grouped by profile. `ansible/manifest/` is
-the source of truth; this list mirrors it.
+the source of truth and this list mirrors it; Node and Java are the exception, set
+up by the `toolchains` role.
 
 **Bootstrap**, so that Ansible can run at all:
 
@@ -104,6 +110,8 @@ the source of truth; this list mirrors it.
 |---|---|---|
 | Node | `fnm`, then the latest LTS through it | fnm's default, on the session PATH |
 | Java | SDKMAN, then its default JDK | Temurin 25 LTS as of September 2026, on the session PATH |
+| Claude Code | `claude-code`: its official installer, into `~/.local` | updates itself |
+| Codex | `codex`: its official installer, into `~/.local` | also packaged as `openai-codex`, but the installer matches what the reference machine runs |
 | Go | `go` | |
 | uv | `uv` | Python packages and projects |
 | zip, unzip | `zip`, `unzip` | SDKMAN's installer requires both |
@@ -116,19 +124,11 @@ the source of truth; this list mirrors it.
 | Podman | `podman`, `podman-compose` | |
 | Distrobox | `distrobox` | |
 
-**`vmware`**, on its own because it is the most fragile piece (see [VMware](#vmware)):
-
-| What | Package | Notes |
-|---|---|---|
-| VMware Workstation | `vmware-workstation` | its kernel modules build through DKMS |
-| Keyboard layouts | `vmware-keymaps` | layouts other than US inside the VMs |
-| Kernel headers | the `-headers` of each installed kernel | what DKMS builds against |
-| Services | `vmware-networks.path`, `vmware-usbarbitrator.path` | networking and USB, started on demand |
-
 Along the way the playbook also creates `aur_builder`, the account that builds AUR
-packages, and `~/.config/environment.d/60-toolchains.conf`, which puts Node and
-Java on the session PATH. SDKMAN's installer adds its init line to `~/.bashrc`
-and `~/.zshrc`.
+packages, and `~/.config/environment.d/60-toolchains.conf`, which puts Node, Java
+and `~/.local/bin` on the session PATH. SDKMAN's installer adds its init line to
+`~/.bashrc` and `~/.zshrc`. And the files in `dotfiles/` are copied into the home
+directory: see [Dotfiles](#dotfiles).
 
 ## What the bootstrap does
 
@@ -152,7 +152,7 @@ Flathub, and find its playbook — and then hands over. In order:
    `ansible` package.
 7. **The playbook** — `ansible-playbook ansible/site.yml -K`, from the clone.
 
-What the playbook does — application packages, toolchains, and later dotfiles,
+What the playbook does — application packages, toolchains, dotfiles, and later
 services and secrets — is its job, not the script's. If the script starts growing,
 something has ended up on the wrong side of the boundary.
 
@@ -190,20 +190,30 @@ system, so the second pass is identical by construction.
 What gets installed lives in `ansible/manifest/`, one plain YAML file per profile.
 No Ansible knowledge is needed to edit it: adding a package is adding a line.
 
-There are three profiles, `base`, `dev` and `vmware`, listed in full under
+There are two profiles, `base` and `dev`, listed in full under
 [What it installs](#what-it-installs). Each machine picks its profiles in
 `ansible/inventory/localhost.yml`.
 
 **Only what is added on top of CachyOS.** Anything the installer already ships
 stays the installer's business, and the six packages `bootstrap.sh` installs are
 not repeated. When a package needs something else to be useful, that goes in
-too, with a comment saying why: Shelly's Flatpak backend, the `zip` and `unzip`
-SDKMAN refuses to install without, VMware's keyboard layouts.
+too, with a comment saying why: Shelly's Flatpak backend, or the `zip` and
+`unzip` SDKMAN refuses to install without.
 
 **The manifest never says where a package comes from.** That depends on the
 distro: `brave-bin` is a binary in `[cachyos]` and an AUR package on plain Arch.
 The role asks the sync repositories at run time; whatever they provide goes through
 pacman, the rest through the AUR. The same manifest works on both.
+
+**Some tools come from their vendors' installers.** Claude Code and Codex are
+listed under `installers:` rather than `packages:`. Each entry is an official
+install script and the file it creates: the script runs once, as you, puts the
+tool in `~/.local/bin`, and the tool keeps itself up to date from then on.
+`~/.local/bin` is on the PATH while the scripts run, which keeps the Codex script
+from writing it into a shell profile. The exception is a machine that already has
+another `codex` on the PATH: the script can take it for an npm install, even when
+it is a native binary, and add the PATH line to `~/.zshrc`, `~/.bashrc` or
+`~/.profile` anyway, depending on the shell. A fresh machine has none.
 
 **AUR packages are built by a dedicated account.** `makepkg` refuses to run as
 root, so the playbook creates `aur_builder`, a system account whose one privilege
@@ -211,14 +221,18 @@ is running pacman without a password. That is root-equivalent, but only for
 whoever can already become the account, which takes root to begin with. Its
 system uid keeps it off the login screen.
 
+**AUR packages build in the manifest's order.** An AUR package that another one
+needs in order to build goes right before it.
+
 **One broken AUR package does not stop the run.** Each builds on its own; the
 failures are collected and reported at the very end, once every other layer is
-done. The run still ends in error, so nothing fails silently.
+done. The run still ends in error, so nothing fails silently, and the report
+gives the command that rebuilds one by hand, to see its whole error.
 
 ## Toolchains
 
 Node and Java are not pacman packages here: they live in your home, managed by
-fnm and SDKMAN, and the `toolchains` role runs as you.
+fnm and SDKMAN with a default version set, and the `toolchains` role runs as you.
 
 - **Node** is the latest LTS, set as fnm's default. The default points at the
   `lts-latest` alias rather than at a version, so a run that finds a newer LTS
@@ -229,39 +243,58 @@ fnm and SDKMAN, and the `toolchains` role runs as you.
 **Both reach the session through `environment.d`, not a shell rc file.** SDKMAN
 only writes its init line for bash and zsh, the login shell here is fish, and
 apps started from the desktop — VS Code, JetBrains — read no rc file at all.
-`~/.config/environment.d/60-toolchains.conf` sets `JAVA_HOME` and puts both on the
-PATH, ahead of any system Node pulled in as a dependency. It applies from the
-next login, in every shell and app. The `sdk` command itself still needs SDKMAN's
-init line, which its installer adds to `~/.bashrc` and `~/.zshrc`.
+`~/.config/environment.d/60-toolchains.conf` sets `JAVA_HOME` and puts Node, Java
+and `~/.local/bin`, where the installers put their tools, on the PATH, ahead of
+any system Node pulled in as a dependency. It applies from the next login, in
+every shell and app. The `sdk` command itself still needs SDKMAN's init line, which
+its installer adds to `~/.bashrc` and `~/.zshrc`.
 
-## VMware
+## Dotfiles
 
-The package comes from the `vmware` profile; the `vmware` role finishes the job,
-provided the package made it in:
+`dotfiles/` mirrors the home directory: `dotfiles/.config/alacritty/alacritty.toml`
+lands in `~/.config/alacritty/alacritty.toml`. Adding a dotfile is putting it in
+the matching place there; the `dotfiles` role picks it up on the next run.
 
-- **Headers for every installed kernel.** The kernels are found by asking pacman
-  who owns each kernel image rather than listed: `linux-cachyos` here, `linux` on
-  plain Arch. Installing headers triggers the DKMS build of VMware's modules.
-- **Networking and USB passthrough on demand.** `vmware-networks.path` and
-  `vmware-usbarbitrator.path` start their services when VMware creates its runtime
-  files, instead of at every boot. That is what the package recommends.
+**They are copied, not linked**, so the home directory does not depend on where
+the clone lives. The price is that an edit made in place is overwritten by the
+next run. It is never lost — the overwritten file stays next to the new one, with
+a timestamp in its name — but the change belongs in the repository. On a fresh
+install that always happens once, since CachyOS puts its own defaults in the new
+user's home.
 
-The package itself loads its kernel modules at boot. Secure Boot is off on the
-reference machine; with it on, DKMS would also have to sign the modules.
+Permissions come from the repository, which only tracks the executable bit, so the
+files that need exact ones are listed in `dotfiles_modes`: `~/.ssh` gets 700 and
+`~/.ssh/config` 600.
+
+Only what is right before anyone signs in to anything, and what no app writes on
+its own, goes here. Autostart entries stay out, for instance: each app creates its
+own when its "start at login" option is turned on.
+
+| File | What it is |
+|---|---|
+| `~/.gitconfig` | Name and email, `gh` as the credential helper for GitHub, and Git LFS. On a new machine it needs `gh auth login` before pushing |
+| `~/.ssh/config` | Sends SSH to 1Password's agent. Holds no key: those stay in 1Password. Key-based SSH works once 1Password is signed in, with its SSH agent and start at login turned on |
+| `~/.config/fish/config.fish` | The login shell: loads CachyOS's fish configuration only where it exists, and puts `~/.local/bin` on the PATH |
+| `~/.claude/settings.json` | Claude Code: the `aidd-marketplace` plugins, theme and effort level. Settings changed from `/config` are overwritten by the next run |
+| `~/.config/alacritty/alacritty.toml` | CachyOS's default with two changes: font size 10 instead of 12, and Shift+Enter sending Escape and Enter, which terminal apps such as Claude Code read as a new line |
+
+No file needs values that differ per machine, or secrets, so plain copies are
+enough. A tool such as chezmoi earns its place when one does.
 
 ## Layout
 
 ```
 bootstrap.sh              hard dependencies, so Ansible can run at all
 ansible.cfg               at the root, so the playbook runs from here
+dotfiles/                 copied into the home directory, with the same layout
 ansible/
   site.yml                the playbook: one tagged role per layer
   inventory/localhost.yml this machine, and the profiles it gets
   requirements.yml        collections beyond the ansible package (kewlfft.aur)
   manifest/*.yml          what to install, one file per profile
-  roles/packages/         how to install it: pacman, AUR, Flatpak
+  roles/packages/         how to install it: pacman, AUR, Flatpak, installers
   roles/toolchains/       Node through fnm, Java through SDKMAN
-  roles/vmware/           kernel headers and on-demand services
+  roles/dotfiles/         copies dotfiles/ into the home directory
 ```
 
 ## Notes on the design
@@ -283,7 +316,16 @@ distance between the two distributions, as far as this repo is concerned.
 **The package list is curated, not dumped.** The reference machine has 229
 explicitly installed packages. The pacman log tells them apart: 207 came in the
 installer's batch and only 15 were installed by hand afterwards. The manifest
-declares 24 packages and 1 flatpak: what was added on top, plus what those need.
-Copying `pacman -Qqe` wholesale would carry the installer's choices — Intel
-drivers, filesystem tools for disks that are not there — into every future
-install, and onto machines they do not fit.
+declares 22 packages, 1 flatpak and 2 installers: what was added on top, plus
+what those need. Copying `pacman -Qqe` wholesale would carry the installer's
+choices — Intel drivers, filesystem tools for disks that are not there — into
+every future install, and onto machines they do not fit.
+
+**VMware Workstation is installed by hand.** It was automated, and it broke on an
+unattended install. Its AUR package needs `uefitool` to build, which only the AUR
+has and four packages there provide; it builds kernel modules through DKMS for
+every installed kernel; and it downloads its installer from a third-party mirror,
+since Broadcom closed direct downloads. When it is needed, with the headers of
+each installed kernel in place: `paru -S uefitool vmware-workstation
+vmware-keymaps`, then `sudo systemctl enable --now vmware-networks.path
+vmware-usbarbitrator.path` to start networking and USB on demand.
