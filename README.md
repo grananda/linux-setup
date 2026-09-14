@@ -14,10 +14,10 @@ next.
 | Layer | What it covers | State |
 |---|---|---|
 | Bootstrap | Hard dependencies so Ansible can run at all | done — `bootstrap.sh` |
-| Packages | pacman, AUR (paru), Flatpak, official installers | written — `roles/packages` |
+| Packages | pacman, AUR (paru), Flatpak, official installers, Brave extensions | written — `roles/packages` |
 | Toolchains | Node through fnm, Java through SDKMAN | written — `roles/toolchains` |
 | Dotfiles | files in `dotfiles/`, copied into the home directory | started — `roles/dotfiles` |
-| Desktop | default browser, wallpaper, boot and login splash screens | started — `roles/desktop` |
+| Desktop | default browser, wallpaper, login screen, splash screens | started — `roles/desktop` |
 | System config | services, kernel parameters | planned |
 | Secrets | SSH and GPG keys via 1Password | planned |
 
@@ -30,16 +30,21 @@ changes.
 
 The playbook passes `ansible-lint` on its strictest profile. A `--check` run against
 the reference machine wants only what is new to it: three packages, SDKMAN, the
-AUR build account, the session PATH file and the wallpaper's installed copy.
+AUR build account, the session PATH file, the Brave extensions policy, the
+wallpaper's installed copy, and the login screen pointed at the packaged
+GreenSpace image instead of a copy of it.
 
 Everything that runs as the user has also run for real, against an empty home
 directory set up like a fresh machine: Node, Java, Claude Code, Codex and the
 dotfiles all landed and worked, and a second run changed nothing. The desktop
-settings are the exception: applying them would change the desktop in use, so only
-their checks have run, inside a Plasma session and outside one. The steps that
+settings are the exception, since applying them here would change the desktop in
+use: the splash screen and the login screen have been written for real, to an
+empty home and to a copy of `/etc/plasmalogin.conf`, but applying the wallpaper and
+switching the Plymouth theme have only been checked. The steps that
 need root — pacman, the AUR builds, Flatpak — have only been through `--check`,
 and the sudoers rule for the AUR account not even that: reading `/etc/sudoers.d`
-already takes root.
+already takes root. The Brave extensions policy has been written for real, but to
+a scratch path rather than `/etc/brave`.
 
 On a freshly installed machine, the bootstrap and an earlier version of the
 playbook have run, which is how VMware turned out to break. The current version
@@ -102,6 +107,7 @@ up by the `toolchains` role.
 |---|---|---|
 | 1Password | `1password`, `1password-cli` | the secrets layer will read SSH and GPG keys from it |
 | Brave | `brave-bin` | |
+| 1Password in Brave | `aeblfdkhhhdcdjpifhhbdiojplfjncoa` | Brave extension, through a managed policy |
 | Nextcloud | `nextcloud-client` | |
 | OnlyOffice | `onlyoffice-bin` | |
 | Shelly | `shelly`, `shelly-flatpak-backend` | the backend is its Flatpak support |
@@ -219,6 +225,12 @@ another `codex` on the PATH: the script can take it for an npm install, even whe
 it is a native binary, and add the PATH line to `~/.zshrc`, `~/.bashrc` or
 `~/.profile` anyway, depending on the shell. A fresh machine has none.
 
+**Brave extensions go through a managed policy.** They are listed by their Chrome
+Web Store id under `brave_extensions:`, and the role writes them into
+`/etc/brave/policies/managed/linux-setup.json`. Brave installs them on its next
+start without asking; they can be turned off but not removed, and Brave's menu
+says the browser is "managed by your organization".
+
 **AUR packages are built by a dedicated account.** `makepkg` refuses to run as
 root, so the playbook creates `aur_builder`, a system account whose one privilege
 is running pacman without a password. That is root-equivalent, but only for
@@ -300,9 +312,15 @@ set when it differs, so a run on a machine that already has them changes nothing
   initramfs of every kernel: it only happens when the theme differs.
 - **The splash screen while Plasma starts is CachyOS Nord**, the look-and-feel
   package `CachyOS-Nord`, set in `~/.config/ksplashrc`.
+- **The login screen shows CachyOS's GreenSpace wallpaper.** The login screen is
+  plasma-login-manager's, so this is a system setting, in `/etc/plasmalogin.conf`.
+  It points straight at the image the `cachyos-wallpapers` package installs, which
+  the greeter can read. System Settings copies images into
+  `/var/lib/plasmalogin/wallpapers` instead, but only because they may come from a
+  home folder the greeter cannot read.
 
-Both themes ship with CachyOS and not with plain Arch. Where one is not installed,
-the setting is left as it is and the run says so.
+The two themes and the GreenSpace wallpaper ship with CachyOS and not with plain
+Arch. Where one is not installed, the setting is left as it is and the run says so.
 
 Plasma is asked which wallpaper each desktop shows, so applying it needs a running
 Plasma session: run the playbook from a terminal inside the desktop, as the
@@ -320,10 +338,11 @@ ansible/
   inventory/localhost.yml this machine, and the profiles it gets
   requirements.yml        collections beyond the ansible package (kewlfft.aur)
   manifest/*.yml          what to install, one file per profile
-  roles/packages/         how to install it: pacman, AUR, Flatpak, installers
+  roles/packages/         how to install it: pacman, AUR, Flatpak, installers,
+                          Brave extensions
   roles/toolchains/       Node through fnm, Java through SDKMAN
   roles/dotfiles/         copies dotfiles/ into the home directory
-  roles/desktop/          default browser, wallpaper, splash screens
+  roles/desktop/          browser, wallpapers, login and splash screens
 ```
 
 ## Notes on the design

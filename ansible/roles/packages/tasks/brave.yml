@@ -1,0 +1,20 @@
+# Brave installs extensions through a managed policy, the way an organisation
+# would: one JSON file it reads at start. With it in place, Brave's menu says the
+# browser is "managed by your organization".
+- name: Create Brave's managed policies directory
+  become: true
+  ansible.builtin.file:
+    path: "{{ packages_brave_policy | dirname }}"
+    state: directory
+    mode: "0755"
+
+- name: Install Brave extensions through a managed policy
+  become: true
+  ansible.builtin.copy:
+    dest: "{{ packages_brave_policy }}"
+    content: >-
+      {{ {'ExtensionSettings': packages_brave_extensions
+          | map('community.general.dict_kv', 'key')
+          | map('combine', {'value': packages_brave_extension_settings})
+          | items2dict} | to_nice_json }}
+    mode: "0644"

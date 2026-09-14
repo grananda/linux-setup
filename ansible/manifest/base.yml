@@ -21,6 +21,11 @@ flatpaks:
   # for Linux.
   - com.github.IsmaelMartinez.teams_for_linux
 
+brave_extensions:
+  # 1Password, from the Chrome Web Store. The app registers its own connection
+  # to it, so nothing else is needed for the two to talk.
+  - aeblfdkhhhdcdjpifhhbdiojplfjncoa
+
 pgp_keys:
   # 1Password signs its tarballs, and makepkg refuses to build without the key.
   # Fetched from the vendor rather than a keyserver, which fails often enough;

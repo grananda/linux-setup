@@ -6,6 +6,10 @@ desktop_browser: brave-browser.desktop
 desktop_wallpaper: wallpaper.jpg
 desktop_wallpaper_path: "{{ ansible_facts.env.HOME }}/.local/share/wallpapers/{{ desktop_wallpaper }}"
 
+# The login screen wallpaper, and the file plasma-login-manager reads it from.
+desktop_login_wallpaper: /usr/share/wallpapers/cachyos-wallpapers/CachyOS_GreenSpace.png
+desktop_login_config: /etc/plasmalogin.conf
+
 # The boot splash: a Plymouth theme, by name, as plymouth-set-default-theme -l
 # lists them.
 desktop_boot_splash: cachyos

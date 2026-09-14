@@ -99,6 +99,38 @@
     msg: "The splash theme '{{ desktop_login_splash }}' is not installed, so the splash screen was left as it is."
   when: not desktop_login_splash_theme.stat.exists
 
+# The login screen belongs to plasma-login-manager: a system setting, in
+# /etc/plasmalogin.conf. Its wallpaper points straight at the packaged image,
+# which the greeter can read. System Settings copies images into
+# /var/lib/plasmalogin/wallpapers instead, but only because they may come from a
+# home directory the greeter cannot read.
+- name: Check that plasma-login-manager is installed
+  ansible.builtin.stat:
+    path: /usr/bin/plasmalogin
+  register: desktop_login_manager
+
+- name: Check that the login screen wallpaper is installed
+  ansible.builtin.stat:
+    path: "{{ desktop_login_wallpaper }}"
+  register: desktop_login_wallpaper_file
+
+- name: Set the login screen wallpaper
+  become: true
+  community.general.kdeconfig:
+    path: "{{ desktop_login_config }}"
+    values:
+      - groups: [Greeter, Wallpaper, org.kde.image, General]
+        key: Image
+        value: "file://{{ desktop_login_wallpaper }}"
+  when: desktop_login_manager.stat.exists and desktop_login_wallpaper_file.stat.exists
+
+- name: Report that the login screen was left as it is
+  ansible.builtin.debug:
+    msg: >-
+      plasma-login-manager or {{ desktop_login_wallpaper }} is not installed,
+      so the login screen was left as it is.
+  when: not (desktop_login_manager.stat.exists and desktop_login_wallpaper_file.stat.exists)
+
 # The boot splash is Plymouth's, not Plasma's: a system setting built into the
 # initramfs, so changing it takes root and rebuilds the initramfs of every kernel.
 # That only happens when the theme differs and the one asked for is installed:

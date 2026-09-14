@@ -4,3 +4,11 @@ packages_manifest_dir: "{{ playbook_dir }}/manifest"
 # makepkg refuses to run as root, so AUR packages are built by this system
 # account. tasks/aur.yml explains what it is allowed to do and why.
 packages_aur_builder: aur_builder
+
+# Where Brave reads managed policies from, and how the manifest's Brave extensions
+# are installed: from the Chrome Web Store, in place on the next start, and possible
+# to turn off but not to remove.
+packages_brave_policy: /etc/brave/policies/managed/linux-setup.json
+packages_brave_extension_settings:
+  installation_mode: normal_installed
+  update_url: https://clients2.google.com/service/update2/crx
