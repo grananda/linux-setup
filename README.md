@@ -8,7 +8,8 @@ deliberate second target and shapes some decisions, but it is not supported yet.
 ## Status
 
 Early. The bootstrap, the packages and the toolchains are written, and the
-dotfiles have started; system configuration and secrets come next.
+dotfiles and desktop settings have started; system configuration and secrets come
+next.
 
 | Layer | What it covers | State |
 |---|---|---|
@@ -16,7 +17,8 @@ dotfiles have started; system configuration and secrets come next.
 | Packages | pacman, AUR (paru), Flatpak, official installers | written — `roles/packages` |
 | Toolchains | Node through fnm, Java through SDKMAN | written — `roles/toolchains` |
 | Dotfiles | files in `dotfiles/`, copied into the home directory | started — `roles/dotfiles` |
-| System config | services, kernel parameters, desktop settings | planned |
+| Desktop | default browser, wallpaper, boot and login splash screens | started — `roles/desktop` |
+| System config | services, kernel parameters | planned |
 | Secrets | SSH and GPG keys via 1Password | planned |
 
 The bootstrap passes shellcheck, and has been checked with `--dry-run` on a live
@@ -28,11 +30,13 @@ changes.
 
 The playbook passes `ansible-lint` on its strictest profile. A `--check` run against
 the reference machine wants only what is new to it: three packages, SDKMAN, the
-AUR build account and the session PATH file.
+AUR build account, the session PATH file and the wallpaper's installed copy.
 
 Everything that runs as the user has also run for real, against an empty home
 directory set up like a fresh machine: Node, Java, Claude Code, Codex and the
-dotfiles all landed and worked, and a second run changed nothing. The steps that
+dotfiles all landed and worked, and a second run changed nothing. The desktop
+settings are the exception: applying them would change the desktop in use, so only
+their checks have run, inside a Plasma session and outside one. The steps that
 need root — pacman, the AUR builds, Flatpak — have only been through `--check`,
 and the sudoers rule for the AUR account not even that: reading `/etc/sudoers.d`
 already takes root.
@@ -152,9 +156,9 @@ Flathub, and find its playbook — and then hands over. In order:
    `ansible` package.
 7. **The playbook** — `ansible-playbook ansible/site.yml -K`, from the clone.
 
-What the playbook does — application packages, toolchains, dotfiles, and later
-services and secrets — is its job, not the script's. If the script starts growing,
-something has ended up on the wrong side of the boundary.
+What the playbook does — application packages, toolchains, dotfiles, desktop
+settings, and later services and secrets — is its job, not the script's. If the
+script starts growing, something has ended up on the wrong side of the boundary.
 
 ### Options
 
@@ -281,6 +285,30 @@ own when its "start at login" option is turned on.
 No file needs values that differ per machine, or secrets, so plain copies are
 enough. A tool such as chezmoi earns its place when one does.
 
+## Desktop
+
+Plasma settings that CachyOS does not already carry. Each is checked first and only
+set when it differs, so a run on a machine that already has them changes nothing.
+
+- **Brave is the default web browser.** `xdg-settings` sets the handlers for web
+  links and pages, and the browser KDE itself opens links with.
+- **The wallpaper** is `roles/desktop/files/wallpaper.jpg`, the one the reference
+  machine uses. It is installed in `~/.local/share/wallpapers/`, where Plasma looks
+  for the user's own, and applied to every desktop. Replacing the file changes it.
+- **The boot splash is CachyOS's**, the Plymouth theme `cachyos`. It is a system
+  setting built into the initramfs, so changing it takes root and rebuilds the
+  initramfs of every kernel: it only happens when the theme differs.
+- **The splash screen while Plasma starts is CachyOS Nord**, the look-and-feel
+  package `CachyOS-Nord`, set in `~/.config/ksplashrc`.
+
+Both themes ship with CachyOS and not with plain Arch. Where one is not installed,
+the setting is left as it is and the run says so.
+
+Plasma is asked which wallpaper each desktop shows, so applying it needs a running
+Plasma session: run the playbook from a terminal inside the desktop, as the
+bootstrap is meant to be run anyway. Without one, the wallpaper is installed but not
+applied, and the run says so instead of failing.
+
 ## Layout
 
 ```
@@ -295,6 +323,7 @@ ansible/
   roles/packages/         how to install it: pacman, AUR, Flatpak, installers
   roles/toolchains/       Node through fnm, Java through SDKMAN
   roles/dotfiles/         copies dotfiles/ into the home directory
+  roles/desktop/          default browser, wallpaper, splash screens
 ```
 
 ## Notes on the design

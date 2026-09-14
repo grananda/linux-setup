@@ -1,0 +1,14 @@
+# The default web browser, by its desktop file.
+desktop_browser: brave-browser.desktop
+
+# The wallpaper, from this role's files/, installed where Plasma looks for the
+# user's own wallpapers.
+desktop_wallpaper: wallpaper.jpg
+desktop_wallpaper_path: "{{ ansible_facts.env.HOME }}/.local/share/wallpapers/{{ desktop_wallpaper }}"
+
+# The boot splash: a Plymouth theme, by name, as plymouth-set-default-theme -l
+# lists them.
+desktop_boot_splash: cachyos
+
+# The splash screen shown while Plasma starts: a look-and-feel package with one.
+desktop_login_splash: CachyOS-Nord

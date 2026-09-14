@@ -17,6 +17,8 @@
       when: "'dev' in profiles"
     - role: dotfiles
       tags: [dotfiles]
+    - role: desktop
+      tags: [desktop]
 
   post_tasks:
     # The packages role lets AUR builds fail without stopping the run, so one

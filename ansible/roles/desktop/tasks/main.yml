@@ -1,0 +1,131 @@
+# Plasma settings CachyOS does not already carry: the default browser and the
+# wallpaper. Both are asked about first and only set when they differ.
+
+- name: Check the default web browser
+  ansible.builtin.command: xdg-settings check default-web-browser {{ desktop_browser }}
+  register: desktop_browser_check
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# On Plasma this sets the handlers for web links and pages, and the browser KDE
+# itself opens links with.
+- name: Make the default web browser {{ desktop_browser }}
+  ansible.builtin.command: xdg-settings set default-web-browser {{ desktop_browser }}
+  when: desktop_browser_check.stdout != 'yes'
+  changed_when: true
+
+- name: Create the wallpapers directory
+  ansible.builtin.file:
+    path: "{{ desktop_wallpaper_path | dirname }}"
+    state: directory
+    mode: "0755"
+
+- name: Install the wallpaper
+  ansible.builtin.copy:
+    src: "{{ desktop_wallpaper }}"
+    dest: "{{ desktop_wallpaper_path }}"
+    mode: "0644"
+
+# Plasma itself says which wallpaper each desktop shows. Outside a Plasma session
+# there is nobody to ask and nothing to apply it to, so the run goes on and says
+# so instead of failing.
+- name: Check the wallpaper of every desktop
+  ansible.builtin.command:
+    argv:
+      - busctl
+      - --user
+      - call
+      - org.kde.plasmashell
+      - /PlasmaShell
+      - org.kde.PlasmaShell
+      - evaluateScript
+      - s
+      - >-
+        print(desktops().every(function (d) {
+          d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
+          return String(d.readConfig("Image")).replace(/^file:\/\//, "") == "{{ desktop_wallpaper_path }}";
+        }) ? "same" : "different")
+  register: desktop_wallpaper_check
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Apply the wallpaper
+  ansible.builtin.command:
+    argv:
+      - plasma-apply-wallpaperimage
+      - "{{ desktop_wallpaper_path }}"
+  when:
+    - desktop_wallpaper_check.rc == 0
+    - "'different' in desktop_wallpaper_check.stdout"
+  changed_when: true
+
+- name: Report that the wallpaper was not applied
+  ansible.builtin.debug:
+    msg: >-
+      No Plasma session answered, so the wallpaper is installed but not applied.
+      Run the playbook from a terminal inside the desktop session to apply it.
+  when: desktop_wallpaper_check.rc != 0
+
+# The splash screen shown while Plasma starts is a user setting, in ksplashrc.
+- name: Check that the login splash theme is installed
+  ansible.builtin.stat:
+    path: "/usr/share/plasma/look-and-feel/{{ desktop_login_splash }}/contents/splash"
+  register: desktop_login_splash_theme
+
+# kdeconfig does not create the directory its file goes in. u+rwx leaves an
+# existing ~/.config's other permissions alone.
+- name: Create the KDE configuration directory
+  ansible.builtin.file:
+    path: "{{ ansible_facts.env.HOME }}/.config"
+    state: directory
+    mode: u+rwx
+  when: desktop_login_splash_theme.stat.exists
+
+# No mode: KDE writes its own files 0600 and the installer's 0644, and neither
+# is this role's business.
+- name: Set the splash screen shown while Plasma starts
+  community.general.kdeconfig:
+    path: "{{ ansible_facts.env.HOME }}/.config/ksplashrc"
+    values:
+      - group: KSplash
+        key: Theme
+        value: "{{ desktop_login_splash }}"
+  when: desktop_login_splash_theme.stat.exists
+
+- name: Report that the login splash theme is not installed
+  ansible.builtin.debug:
+    msg: "The splash theme '{{ desktop_login_splash }}' is not installed, so the splash screen was left as it is."
+  when: not desktop_login_splash_theme.stat.exists
+
+# The boot splash is Plymouth's, not Plasma's: a system setting built into the
+# initramfs, so changing it takes root and rebuilds the initramfs of every kernel.
+# That only happens when the theme differs and the one asked for is installed:
+# the CachyOS themes ship with CachyOS, not with plain Arch.
+- name: Check the boot splash theme
+  ansible.builtin.command: plymouth-set-default-theme
+  register: desktop_boot_splash_current
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: List the installed boot splash themes
+  ansible.builtin.command: plymouth-set-default-theme -l
+  register: desktop_boot_splash_themes
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Set the boot splash theme and rebuild the initramfs
+  become: true
+  ansible.builtin.command: plymouth-set-default-theme -R {{ desktop_boot_splash }}
+  when:
+    - desktop_boot_splash in desktop_boot_splash_themes.stdout_lines
+    - desktop_boot_splash_current.stdout != desktop_boot_splash
+  changed_when: true
+
+- name: Report that the boot splash theme is not installed
+  ansible.builtin.debug:
+    msg: "The boot splash theme '{{ desktop_boot_splash }}' is not installed, so the boot splash was left as it is."
+  when: desktop_boot_splash not in desktop_boot_splash_themes.stdout_lines
