@@ -132,6 +132,7 @@ up by the `toolchains` role.
 | GitHub Desktop | `github-desktop` | |
 | Git LFS | `git-lfs` | |
 | Podman | `podman`, `podman-compose` | |
+| Podman Desktop | `io.podman_desktop.PodmanDesktop` | Flatpak, published there by its developers; drives the podman above |
 | Distrobox | `distrobox` | |
 
 Along the way the playbook also creates `aur_builder`, the account that builds AUR
@@ -364,7 +365,7 @@ distance between the two distributions, as far as this repo is concerned.
 **The package list is curated, not dumped.** The reference machine has 229
 explicitly installed packages. The pacman log tells them apart: 207 came in the
 installer's batch and only 15 were installed by hand afterwards. The manifest
-declares 22 packages, 1 flatpak and 2 installers: what was added on top, plus
+declares 22 packages, 2 flatpaks and 2 installers: what was added on top, plus
 what those need. Copying `pacman -Qqe` wholesale would carry the installer's
 choices — Intel drivers, filesystem tools for disks that are not there — into
 every future install, and onto machines they do not fit.

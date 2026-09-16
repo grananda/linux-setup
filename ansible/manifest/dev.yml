@@ -27,6 +27,11 @@ packages:
   - podman
   - podman-compose
 
+flatpaks:
+  # Podman Desktop, from Flathub, where its developers publish it. It drives the
+  # podman above, on the host.
+  - io.podman_desktop.PodmanDesktop
+
 # Installed by their vendors' own scripts rather than a package manager. Each runs
 # once, as you, puts the tool in ~/.local/bin, and the tool keeps itself up to date
 # from then on.
