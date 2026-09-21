@@ -266,6 +266,11 @@ any system Node pulled in as a dependency. It applies from the next login, in
 every shell and app. The `sdk` command itself still needs SDKMAN's init line, which
 its installer adds to `~/.bashrc` and `~/.zshrc`.
 
+**In fish, fnm itself is active too**, through a dotfile: `node` is the version fnm
+selects, `fnm use` works, and entering a directory with a `.node-version`, an
+`.nvmrc` or a `package.json` that names a Node version switches to that version.
+The default from `environment.d` stays behind it, for everything that is not fish.
+
 ## Dotfiles
 
 `dotfiles/` mirrors the home directory: `dotfiles/.config/alacritty/alacritty.toml`
@@ -292,6 +297,7 @@ own when its "start at login" option is turned on.
 | `~/.gitconfig` | Name and email, `gh` as the credential helper for GitHub, and Git LFS. On a new machine it needs `gh auth login` before pushing |
 | `~/.ssh/config` | Sends SSH to 1Password's agent. Holds no key: those stay in 1Password. Key-based SSH works once 1Password is signed in, with its SSH agent and start at login turned on |
 | `~/.config/fish/config.fish` | The login shell: loads CachyOS's fish configuration only where it exists, and puts `~/.local/bin` on the PATH |
+| `~/.config/fish/conf.d/fnm.fish` | Activates fnm in fish, switching Node version on entering a project that sets one. Does nothing where fnm is not installed, as on a machine without the `dev` profile |
 | `~/.claude/settings.json` | Claude Code: the `aidd-marketplace` plugins, theme and effort level. Settings changed from `/config` are overwritten by the next run |
 | `~/.config/alacritty/alacritty.toml` | CachyOS's default with two changes: font size 10 instead of 12, and Shift+Enter sending Escape and Enter, which terminal apps such as Claude Code read as a new line |
 
