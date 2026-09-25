@@ -1,3 +1,11 @@
+# What to install through SDKMAN, by the candidate ids 'sdk list' shows. Each
+# one gets SDKMAN's own default version unless 'version' pins one, and the bin
+# directory of its 'current' link goes on the session PATH.
+toolchains_sdkman:
+  - name: java
+    version: "{{ toolchains_java_version }}"
+  - name: maven
+
 # A SDKMAN version id, as 'sdk list java' shows them. Empty means SDKMAN's own
 # default, which is the current Temurin LTS and moves on as new ones ship.
 toolchains_java_version: ""

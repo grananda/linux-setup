@@ -33,22 +33,26 @@
 # 'sdk' rereads its config file on every call, so an auto-answer set here would
 # not stick. Its input comes from /dev/null instead: any question it asks gets
 # no answer, which takes the default.
-- name: Install Java and make it the default
+- name: Install the SDKMAN candidates and make them the default
   ansible.builtin.shell:
     cmd: |
       source "$HOME/.sdkman/bin/sdkman-init.sh"
-      version={{ toolchains_java_version | quote }}
+      candidate={{ item.name | quote }}
+      version={{ item.version | default('') | quote }}
       if [ -z "$version" ]; then
-          version=$(curl -fsSL https://api.sdkman.io/2/candidates/default/java) || exit 1
+          version=$(curl -fsSL "https://api.sdkman.io/2/candidates/default/$candidate") || exit 1
       fi
-      current="$SDKMAN_DIR/candidates/java/current"
+      current="$SDKMAN_DIR/candidates/$candidate/current"
       before=$(readlink "$current")
-      sdk install java "$version" < /dev/null || exit 1
-      sdk default java "$version" || exit 1
+      sdk install "$candidate" "$version" < /dev/null || exit 1
+      sdk default "$candidate" "$version" || exit 1
       [ "$(readlink "$current")" = "$before" ] || echo changed
     executable: /bin/bash
-  register: toolchains_java
-  changed_when: "'changed' in toolchains_java.stdout_lines"
+  loop: "{{ toolchains_sdkman }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: toolchains_sdk
+  changed_when: "'changed' in toolchains_sdk.stdout_lines"
 
 # fnm and SDKMAN each expect a line in the shell's rc file, but SDKMAN only
 # writes one for bash and zsh, and apps started from the desktop - VS Code,
@@ -60,14 +64,17 @@
     state: directory
     mode: "0755"
 
-- name: Put the default Node and Java, and ~/.local/bin, on the session PATH
+- name: Put the default Node and SDKMAN candidates, and ~/.local/bin, on the session PATH
+  vars:
+    toolchains_candidate_bin: >-
+      {% for candidate in toolchains_sdkman %}${HOME}/.sdkman/candidates/{{ candidate.name }}/current/bin:{% endfor %}
   ansible.builtin.copy:
     dest: "{{ ansible_facts.env.HOME }}/.config/environment.d/60-toolchains.conf"
     content: |
       # Managed by linux-setup (ansible/roles/toolchains). The default Node from fnm,
-      # the default Java from SDKMAN, and ~/.local/bin, where the manifest's
+      # the default of every SDKMAN candidate, and ~/.local/bin, where the manifest's
       # installers put their tools, for every shell and app in the session. They go
-      # first, ahead of any system Node pulled in as a dependency.
+      # first, ahead of any system Node or Java pulled in as a dependency.
       JAVA_HOME=${HOME}/.sdkman/candidates/java/current
-      PATH=${HOME}/.local/bin:${HOME}/.local/share/fnm/aliases/default/bin:${JAVA_HOME}/bin:${PATH}
+      PATH=${HOME}/.local/bin:${HOME}/.local/share/fnm/aliases/default/bin:{{ toolchains_candidate_bin }}${PATH}
     mode: "0644"

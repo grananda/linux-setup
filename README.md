@@ -15,7 +15,7 @@ next.
 |---|---|---|
 | Bootstrap | Hard dependencies so Ansible can run at all | done — `bootstrap.sh` |
 | Packages | pacman, AUR (paru), Flatpak, official installers, Brave extensions | written — `roles/packages` |
-| Toolchains | Node through fnm, Java through SDKMAN | written — `roles/toolchains` |
+| Toolchains | Node through fnm, Java and Maven through SDKMAN | written — `roles/toolchains` |
 | Dotfiles | files in `dotfiles/`, copied into the home directory | started — `roles/dotfiles` |
 | Desktop | default browser, wallpaper, login screen, splash screens | started — `roles/desktop` |
 | System config | services, kernel parameters | planned |
@@ -35,8 +35,8 @@ wallpaper's installed copy, and the login screen pointed at the packaged
 GreenSpace image instead of a copy of it.
 
 Everything that runs as the user has also run for real, against an empty home
-directory set up like a fresh machine: Node, Java, Claude Code, Codex and the
-dotfiles all landed and worked, and a second run changed nothing. The desktop
+directory set up like a fresh machine: Node, Java, Maven, Claude Code, Codex and
+the dotfiles all landed and worked, and a second run changed nothing. The desktop
 settings are the exception, since applying them here would change the desktop in
 use: the splash screen and the login screen have been written for real, to an
 empty home and to a copy of `/etc/plasmalogin.conf`, but applying the wallpaper and
@@ -64,7 +64,7 @@ From a clone, `./bootstrap.sh` does the same with that clone. Either way the
 clone is brought up to date first, so the playbook that runs is the one on GitHub.
 It asks for your sudo password twice: once for pacman, and again at Ansible's
 `BECOME password` prompt. Log out and back in after the first run: that is when
-the session picks up the default Node and Java.
+the session picks up the default Node, Java and Maven.
 
 To see what it would do, without touching anything:
 
@@ -89,8 +89,8 @@ download cut short: nothing runs until the last line of the script is reached.
 ## What it installs
 
 On top of what CachyOS already ships, grouped by profile. `ansible/manifest/` is
-the source of truth and this list mirrors it; Node and Java are the exception, set
-up by the `toolchains` role.
+the source of truth and this list mirrors it; Node, Java and Maven are the
+exception, set up by the `toolchains` role.
 
 **Bootstrap**, so that Ansible can run at all:
 
@@ -120,6 +120,7 @@ up by the `toolchains` role.
 |---|---|---|
 | Node | `fnm`, then the latest LTS through it | fnm's default, on the session PATH |
 | Java | SDKMAN, then its default JDK | Temurin 25 LTS as of September 2026, on the session PATH |
+| Maven | SDKMAN's `maven` candidate | not the `maven` package, which would pull a second JDK in as a dependency |
 | Claude Code | `claude-code`: its official installer, into `~/.local` | updates itself |
 | Codex | `codex`: its official installer, into `~/.local` | also packaged as `openai-codex`, but the installer matches what the reference machine runs |
 | Go | `go` | |
@@ -136,9 +137,9 @@ up by the `toolchains` role.
 | Distrobox | `distrobox` | |
 
 Along the way the playbook also creates `aur_builder`, the account that builds AUR
-packages, and `~/.config/environment.d/60-toolchains.conf`, which puts Node, Java
-and `~/.local/bin` on the session PATH. SDKMAN's installer adds its init line to
-`~/.bashrc` and `~/.zshrc`. And the files in `dotfiles/` are copied into the home
+packages, and `~/.config/environment.d/60-toolchains.conf`, which puts Node, Java,
+Maven and `~/.local/bin` on the session PATH. SDKMAN's installer adds its init
+line to `~/.bashrc` and `~/.zshrc`. And the files in `dotfiles/` are copied into the home
 directory: see [Dotfiles](#dotfiles).
 
 ## What the bootstrap does
@@ -188,7 +189,7 @@ nothing in the script appends to a file or accumulates state: every step is
 "make sure this is there".
 
 The exceptions are what tracks "latest": the `-Syu`, the clone, and the Node LTS
-and Java the playbook installs. They are safe to repeat, but they are not no-ops:
+Java and Maven the playbook installs. They are safe to repeat, but they are not no-ops:
 right after a run they find nothing to do, a week later the `-Syu` upgrades the
 whole system and a new LTS gets installed. On a rolling release the target moves
 on its own.
@@ -248,22 +249,26 @@ gives the command that rebuilds one by hand, to see its whole error.
 
 ## Toolchains
 
-Node and Java are not pacman packages here: they live in your home, managed by
-fnm and SDKMAN with a default version set, and the `toolchains` role runs as you.
+Node, Java and Maven are not pacman packages here: they live in your home, managed
+by fnm and SDKMAN with a default version set, and the `toolchains` role runs as you.
 
 - **Node** is the latest LTS, set as fnm's default. The default points at the
   `lts-latest` alias rather than at a version, so a run that finds a newer LTS
   installs it and the default follows.
 - **Java** is SDKMAN's own default, the current Temurin LTS, set as SDKMAN's
   default. Pin a version with `toolchains_java_version`.
+- **Maven** is SDKMAN's own default too. The distribution packages it as well, but
+  that package depends on `java-environment`, which would install a system JDK
+  beside the one SDKMAN manages. Another SDKMAN candidate — Gradle, Kotlin — is a
+  line in `toolchains_sdkman`, and lands the same way.
 
-**Both reach the session through `environment.d`, not a shell rc file.** SDKMAN
+**They all reach the session through `environment.d`, not a shell rc file.** SDKMAN
 only writes its init line for bash and zsh, the login shell here is fish, and
 apps started from the desktop — VS Code, JetBrains — read no rc file at all.
-`~/.config/environment.d/60-toolchains.conf` sets `JAVA_HOME` and puts Node, Java
-and `~/.local/bin`, where the installers put their tools, on the PATH, ahead of
-any system Node pulled in as a dependency. It applies from the next login, in
-every shell and app. The `sdk` command itself still needs SDKMAN's init line, which
+`~/.config/environment.d/60-toolchains.conf` sets `JAVA_HOME` and puts Node, every
+SDKMAN candidate and `~/.local/bin`, where the installers put their tools, on the
+PATH, ahead of any system Node or Java pulled in as a dependency. It applies from
+the next login, in every shell and app. The `sdk` command itself still needs SDKMAN's init line, which
 its installer adds to `~/.bashrc` and `~/.zshrc`.
 
 **In fish, fnm itself is active too**, through a dotfile: `node` is the version fnm
@@ -347,7 +352,7 @@ ansible/
   manifest/*.yml          what to install, one file per profile
   roles/packages/         how to install it: pacman, AUR, Flatpak, installers,
                           Brave extensions
-  roles/toolchains/       Node through fnm, Java through SDKMAN
+  roles/toolchains/       Node through fnm, Java and Maven through SDKMAN
   roles/dotfiles/         copies dotfiles/ into the home directory
   roles/desktop/          browser, wallpapers, login and splash screens
 ```
