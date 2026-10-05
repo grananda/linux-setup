@@ -35,9 +35,9 @@ wallpaper's installed copy, and the login screen pointed at the packaged
 GreenSpace image instead of a copy of it.
 
 Everything that runs as the user has also run for real, against an empty home
-directory set up like a fresh machine: Node, Java, Maven, Claude Code, Codex and
-the dotfiles all landed and worked, and a second run changed nothing. The desktop
-settings are the exception, since applying them here would change the desktop in
+directory set up like a fresh machine: Node, Java, Maven, pnpm, Claude Code, Codex
+and the dotfiles all landed and worked, and a second run changed nothing. The
+desktop settings are the exception, since applying them here would change the desktop in
 use: the splash screen and the login screen have been written for real, to an
 empty home and to a copy of `/etc/plasmalogin.conf`, but applying the wallpaper and
 switching the Plymouth theme have only been checked. The steps that
@@ -119,6 +119,7 @@ exception, set up by the `toolchains` role.
 | What | Package | Notes |
 |---|---|---|
 | Node | `fnm`, then the latest LTS through it | fnm's default, on the session PATH |
+| pnpm | `pnpm`: its official installer, into `~/.local/share/pnpm` | updates itself; not the `pnpm` package, which depends on `node-gyp` and brings a system Node in |
 | Java | SDKMAN, then its default JDK | Temurin 25 LTS as of September 2026, on the session PATH |
 | Maven | SDKMAN's `maven` candidate | not the `maven` package, which would pull a second JDK in as a dependency |
 | Claude Code | `claude-code`: its official installer, into `~/.local` | updates itself |
@@ -138,9 +139,9 @@ exception, set up by the `toolchains` role.
 
 Along the way the playbook also creates `aur_builder`, the account that builds AUR
 packages, and `~/.config/environment.d/60-toolchains.conf`, which puts Node, Java,
-Maven and `~/.local/bin` on the session PATH. SDKMAN's installer adds its init
-line to `~/.bashrc` and `~/.zshrc`. And the files in `dotfiles/` are copied into the home
-directory: see [Dotfiles](#dotfiles).
+Maven, pnpm and `~/.local/bin` on the session PATH. SDKMAN's installer adds its
+init line to `~/.bashrc` and `~/.zshrc`. And the files in `dotfiles/` are copied
+into the home directory: see [Dotfiles](#dotfiles).
 
 ## What the bootstrap does
 
@@ -217,15 +218,22 @@ distro: `brave-bin` is a binary in `[cachyos]` and an AUR package on plain Arch.
 The role asks the sync repositories at run time; whatever they provide goes through
 pacman, the rest through the AUR. The same manifest works on both.
 
-**Some tools come from their vendors' installers.** Claude Code and Codex are
-listed under `installers:` rather than `packages:`. Each entry is an official
+**Some tools come from their vendors' installers.** Claude Code, Codex and pnpm
+are listed under `installers:` rather than `packages:`. Each entry is an official
 install script and the file it creates: the script runs once, as you, puts the
-tool in `~/.local/bin`, and the tool keeps itself up to date from then on.
-`~/.local/bin` is on the PATH while the scripts run, which keeps the Codex script
-from writing it into a shell profile. The exception is a machine that already has
-another `codex` on the PATH: the script can take it for an npm install, even when
-it is a native binary, and add the PATH line to `~/.zshrc`, `~/.bashrc` or
-`~/.profile` anyway, depending on the shell. A fresh machine has none.
+tool in the home — `~/.local/bin`, and `~/.local/share/pnpm` for pnpm — and the
+tool keeps itself up to date from then on. `~/.local/bin` is on the PATH while the
+scripts run, which keeps the Codex script from writing it into a shell profile.
+The exception is a machine that already has another `codex` on the PATH: the
+script can take it for an npm install, even when it is a native binary, and add
+the PATH line to `~/.zshrc`, `~/.bashrc` or `~/.profile` anyway, depending on the
+shell. A fresh machine has none.
+
+**pnpm's own PATH line does not survive, and does not need to.** Its installer
+writes one into the config file of the login shell whatever is done to it, and
+the `dotfiles` role replaces that file later in the same run. What puts pnpm on
+the PATH is `environment.d`, the same place Node and Java come from, which also
+reaches the apps that read no shell config at all.
 
 **Brave extensions go through a managed policy.** They are listed by their Chrome
 Web Store id under `brave_extensions:`, and the role writes them into
@@ -265,11 +273,12 @@ by fnm and SDKMAN with a default version set, and the `toolchains` role runs as 
 **They all reach the session through `environment.d`, not a shell rc file.** SDKMAN
 only writes its init line for bash and zsh, the login shell here is fish, and
 apps started from the desktop — VS Code, JetBrains — read no rc file at all.
-`~/.config/environment.d/60-toolchains.conf` sets `JAVA_HOME` and puts Node, every
-SDKMAN candidate and `~/.local/bin`, where the installers put their tools, on the
-PATH, ahead of any system Node or Java pulled in as a dependency. It applies from
-the next login, in every shell and app. The `sdk` command itself still needs SDKMAN's init line, which
-its installer adds to `~/.bashrc` and `~/.zshrc`.
+`~/.config/environment.d/60-toolchains.conf` sets `JAVA_HOME` and `PNPM_HOME`, and
+puts Node, every SDKMAN candidate and the directories the installers use —
+`~/.local/bin` and pnpm's own — on the PATH, ahead of any system Node or Java
+pulled in as a dependency. It applies from the next login, in every shell and app.
+The `sdk` command itself still needs SDKMAN's init line, which its installer adds
+to `~/.bashrc` and `~/.zshrc`.
 
 **In fish, fnm itself is active too**, through a dotfile: `node` is the version fnm
 selects, `fnm use` works, and entering a directory with a `.node-version`, an

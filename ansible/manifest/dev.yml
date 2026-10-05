@@ -40,6 +40,13 @@ installers:
     url: https://claude.ai/install.sh
     creates: .local/bin/claude
 
+  # Also packaged, but that pnpm depends on node-gyp, which brings a system Node
+  # in beside the one fnm manages. This one is a standalone binary in
+  # ~/.local/share/pnpm and updates itself with 'pnpm self-update'.
+  - name: pnpm
+    url: https://get.pnpm.io/install.sh
+    creates: .local/share/pnpm/bin/pnpm
+
   # Also packaged, as openai-codex, but this is what the reference machine runs:
   # both would leave two codex commands, the installer's one first on the PATH.
   - name: codex

@@ -72,9 +72,12 @@
     dest: "{{ ansible_facts.env.HOME }}/.config/environment.d/60-toolchains.conf"
     content: |
       # Managed by linux-setup (ansible/roles/toolchains). The default Node from fnm,
-      # the default of every SDKMAN candidate, and ~/.local/bin, where the manifest's
-      # installers put their tools, for every shell and app in the session. They go
-      # first, ahead of any system Node or Java pulled in as a dependency.
+      # the default of every SDKMAN candidate, and the directories the manifest's
+      # installers put their tools in, for every shell and app in the session. They
+      # go first, ahead of any system Node or Java pulled in as a dependency. pnpm
+      # writes the same PATH into a shell rc file, which only its own shell reads;
+      # this is where it reaches the rest of the session.
       JAVA_HOME=${HOME}/.sdkman/candidates/java/current
-      PATH=${HOME}/.local/bin:${HOME}/.local/share/fnm/aliases/default/bin:{{ toolchains_candidate_bin }}${PATH}
+      PNPM_HOME=${HOME}/.local/share/pnpm
+      PATH=${HOME}/.local/bin:${HOME}/.local/share/fnm/aliases/default/bin:{{ toolchains_candidate_bin }}${PNPM_HOME}/bin:${PATH}
     mode: "0644"
