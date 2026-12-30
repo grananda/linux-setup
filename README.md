@@ -106,13 +106,15 @@ exception, set up by the `toolchains` role.
 | What | Package | Notes |
 |---|---|---|
 | 1Password | `1password`, `1password-cli` | the secrets layer will read SSH and GPG keys from it |
+| ArtCraft | `artcraft-launcher` | from the AUR; the launcher, which installs and updates the ArtCraft apps you pick in it |
 | Brave | `brave-bin` | |
 | 1Password in Brave | `aeblfdkhhhdcdjpifhhbdiojplfjncoa` | Brave extension, through a managed policy |
 | Nextcloud | `nextcloud-client` | |
-| OnlyOffice | `onlyoffice-bin` | |
 | Shelly | `shelly`, `shelly-flatpak-backend` | the backend is its Flatpak support |
 | Microsoft Teams | `com.github.IsmaelMartinez.teams_for_linux` | Flatpak; a community client, since Microsoft ships none for Linux |
+| Spotify | `com.spotify.Client` | Flatpak |
 | Wayland clipboard | `wl-clipboard` | `wl-copy` and `wl-paste` on the command line |
+| Printing | `cups`, `cups-filters`, `ghostscript`, `gsfonts`, `print-manager`, `system-config-printer` | enables `cups.socket`, so CUPS starts on demand; printers are added in System Settings |
 
 **`dev`**
 
@@ -123,7 +125,9 @@ exception, set up by the `toolchains` role.
 | Java | SDKMAN, then its default JDK | Temurin 25 LTS as of September 2026, on the session PATH |
 | Maven | SDKMAN's `maven` candidate | not the `maven` package, which would pull a second JDK in as a dependency |
 | Claude Code | `claude-code`: its official installer, into `~/.local` | updates itself |
+| Claude Desktop | `claude-desktop` | the official app, still in beta on Linux; from `[cachyos]` |
 | Codex | `codex`: its official installer, into `~/.local` | also packaged as `openai-codex`, but the installer matches what the reference machine runs |
+| Herdr | `herdr-app`: its official installer, into `~/.local` | the desktop app for running coding agents, with `herdr-core`; not `herdr`, the terminal one |
 | Go | `go` | |
 | uv | `uv` | Python packages and projects |
 | zip, unzip | `zip`, `unzip` | SDKMAN's installer requires both |
@@ -133,6 +137,7 @@ exception, set up by the `toolchains` role.
 | GitHub CLI | `github-cli` | the `gh` command |
 | GitHub Desktop | `github-desktop` | |
 | Git LFS | `git-lfs` | |
+| lazygit | `lazygit` | git in the terminal, from any shell |
 | Podman | `podman`, `podman-compose` | |
 | Podman Desktop | `io.podman_desktop.PodmanDesktop` | Flatpak, published there by its developers; drives the podman above |
 | Distrobox | `distrobox` | |
@@ -218,7 +223,11 @@ distro: `brave-bin` is a binary in `[cachyos]` and an AUR package on plain Arch.
 The role asks the sync repositories at run time; whatever they provide goes through
 pacman, the rest through the AUR. The same manifest works on both.
 
-**Some tools come from their vendors' installers.** Claude Code, Codex and pnpm
+**Services are listed too.** The systemd units a package needs running go under
+`services:`, and the role enables and starts them once the repository packages are
+in. Units that come from an AUR package do not belong there: those install later.
+
+**Some tools come from their vendors' installers.** Claude Code, Codex, Herdr and pnpm
 are listed under `installers:` rather than `packages:`. Each entry is an official
 install script and the file it creates: the script runs once, as you, puts the
 tool in the home — `~/.local/bin`, and `~/.local/share/pnpm` for pnpm — and the
@@ -385,7 +394,7 @@ distance between the two distributions, as far as this repo is concerned.
 **The package list is curated, not dumped.** The reference machine has 229
 explicitly installed packages. The pacman log tells them apart: 207 came in the
 installer's batch and only 15 were installed by hand afterwards. The manifest
-declares 22 packages, 2 flatpaks and 2 installers: what was added on top, plus
+declares 30 packages, 3 flatpaks and 4 installers: what was added on top, plus
 what those need. Copying `pacman -Qqe` wholesale would carry the installer's
 choices — Intel drivers, filesystem tools for disks that are not there — into
 every future install, and onto machines they do not fit.

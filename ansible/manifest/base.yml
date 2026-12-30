@@ -7,19 +7,35 @@ packages:
   # far without it.
   - 1password
   - 1password-cli
+  # Installs, updates and launches the ArtCraft apps; each one is picked from it.
+  - artcraft-launcher
   - brave-bin
   - nextcloud-client
-  - onlyoffice-bin
   - shelly
   # Shelly's Flatpak support.
   - shelly-flatpak-backend
   # Wayland clipboard for the command line: wl-copy, wl-paste.
   - wl-clipboard
 
+  # Printing: CUPS, its filters with what they need for non-PDF printers, and
+  # Plasma's printer settings, which detect the driver through
+  # system-config-printer. The socket under 'services' starts it.
+  - cups
+  - cups-filters
+  - ghostscript
+  - gsfonts
+  - print-manager
+  - system-config-printer
+
+services:
+  # CUPS starts when something prints, not at boot.
+  - cups.socket
+
 flatpaks:
   # Microsoft Teams, through the community client: Microsoft no longer ships one
   # for Linux.
   - com.github.IsmaelMartinez.teams_for_linux
+  - com.spotify.Client
 
 brave_extensions:
   # 1Password, from the Chrome Web Store. The app registers its own connection

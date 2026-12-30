@@ -13,6 +13,7 @@ packages:
   - zip
 
   # editors and tools
+  - claude-desktop
   - jetbrains-toolbox
   - postman-bin
   - visual-studio-code-bin
@@ -21,6 +22,7 @@ packages:
   - git-lfs
   - github-cli
   - github-desktop
+  - lazygit
 
   # containers
   - distrobox
@@ -55,3 +57,9 @@ installers:
     environment:
       # Nobody is there to answer its questions.
       CODEX_NON_INTERACTIVE: "1"
+
+  # The desktop app, not the 'herdr' terminal one. It brings herdr-core, the
+  # server that keeps the terminals running, unless there is one already.
+  - name: herdr-app
+    url: https://releases.herdr.dev/app/install.sh
+    creates: .local/bin/herdr-app

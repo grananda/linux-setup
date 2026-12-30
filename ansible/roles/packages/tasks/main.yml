@@ -15,6 +15,7 @@
   ansible.builtin.set_fact:
     packages_declared: "{{ packages_manifest | map(attribute='packages', default=[]) | flatten | unique }}"
     packages_flatpaks: "{{ packages_manifest | map(attribute='flatpaks', default=[]) | flatten | unique | sort }}"
+    packages_services: "{{ packages_manifest | map(attribute='services', default=[]) | flatten | unique }}"
     packages_pgp_keys: "{{ packages_manifest | map(attribute='pgp_keys', default=[]) | flatten | unique(attribute='id') }}"
     packages_installers: "{{ packages_manifest | map(attribute='installers', default=[]) | flatten | unique(attribute='name') }}"
     packages_brave_extensions: "{{ packages_manifest | map(attribute='brave_extensions', default=[]) | flatten | unique }}"
@@ -43,6 +44,19 @@
     name: "{{ packages_repo }}"
     state: present
   when: packages_repo | length > 0
+
+# Right after the repository packages, which is where their units come from.
+- name: Enable and start the services the packages need
+  become: true
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop: "{{ packages_services }}"
+  # With --check on a fresh machine the packages are not in, so neither are their
+  # units.
+  ignore_errors: "{{ ansible_check_mode }}"
 
 - name: Install AUR packages
   ansible.builtin.import_tasks: aur.yml
