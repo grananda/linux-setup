@@ -6,6 +6,10 @@ desktop_browser: brave-browser.desktop
 desktop_wallpaper: wallpaper.jpg
 desktop_wallpaper_path: "{{ ansible_facts.env.HOME }}/.local/share/wallpapers/{{ desktop_wallpaper }}"
 
+# More wallpapers from files/, installed beside it to pick from but not applied.
+desktop_extra_wallpapers:
+  - mountain-landscape.jpg
+
 # The login screen wallpaper, and the file plasma-login-manager reads it from.
 desktop_login_wallpaper: /usr/share/wallpapers/cachyos-wallpapers/CachyOS_GreenSpace.png
 desktop_login_config: /etc/plasmalogin.conf

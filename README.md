@@ -337,6 +337,8 @@ set when it differs, so a run on a machine that already has them changes nothing
 - **The wallpaper** is `roles/desktop/files/wallpaper.jpg`, the one the reference
   machine uses. It is installed in `~/.local/share/wallpapers/`, where Plasma looks
   for the user's own, and applied to every desktop. Replacing the file changes it.
+- **Other wallpapers** are installed beside it, to pick from in Plasma's settings, but
+  not applied: `desktop_extra_wallpapers` lists them, from the same `files/`.
 - **The boot splash is CachyOS's**, the Plymouth theme `cachyos`. It is a system
   setting built into the initramfs, so changing it takes root and rebuilds the
   initramfs of every kernel: it only happens when the theme differs.

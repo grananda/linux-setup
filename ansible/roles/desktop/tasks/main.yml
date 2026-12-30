@@ -27,6 +27,13 @@
     dest: "{{ desktop_wallpaper_path }}"
     mode: "0644"
 
+- name: Install the other wallpapers, without applying them
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ desktop_wallpaper_path | dirname }}/{{ item }}"
+    mode: "0644"
+  loop: "{{ desktop_extra_wallpapers }}"
+
 # Plasma itself says which wallpaper each desktop shows. Outside a Plasma session
 # there is nobody to ask and nothing to apply it to, so the run goes on and says
 # so instead of failing.
